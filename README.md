@@ -1,5 +1,11 @@
 # Shift — Get Unstuck in 120s
 
+![Expo SDK 58](https://img.shields.io/badge/Expo-SDK%2058-121417?style=flat-square&logo=expo)
+![React Native](https://img.shields.io/badge/React%20Native-0.88-6B8F7B?style=flat-square&logo=react)
+![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178C6?style=flat-square&logo=typescript&logoColor=white)
+![Cloudflare Workers](https://img.shields.io/badge/AI%20Proxy-Cloudflare%20Workers-F38020?style=flat-square&logo=cloudflare&logoColor=white)
+![Offline First](https://img.shields.io/badge/Architecture-Offline--First-9B8FB8?style=flat-square)
+
 > **One-line pitch:** A calm, offline-first mobile app that breaks task paralysis in **120 seconds** by pairing a 22-second physiological breathing reset with one tiny, physical micro-step.
 
 ---
@@ -31,7 +37,8 @@ Traditional to-do lists and productivity apps assume the user lacks **organizati
 2. **Micro-Step Deconstruction (`AnchorScreen`):** Shrinks whatever the user is avoiding into **one concrete physical movement under 12 words** (e.g., *"Open a blank doc and title it Draft."*), or a **3-step micro-checklist** — with a 1-tap **Shrink smaller** escape hatch if a step still feels too big.
 3. **100-Second Audio Anchor (`AudioAnchor`):** Pairs the single step with calm background soundscapes (`40Hz` focus hum, `Brown Noise`, `Soft Rain`), gentle on-device voice pacing (`expo-speech`), optional **Lock-In Mode** reminders, and **10m / 25m Stay-in-Flow** sprints once momentum starts.
 4. **3-Slot Brain Offload Queue (`HomeScreen`):** Lets users park up to **3** stuck tasks (hard-capped at 3 to prevent overwhelm) with automatic resume from their last micro-step.
-5. **Always-Available Safety Guard (`CrisisSupportModal`):** Local keyword interception halts task breakdown if crisis language is detected and connects users directly to verified 24/7 helplines (US/CA `988`, India `Tele-MANAS 14416`, UK `NHS 111 / Samaritans`, AU `Lifeline`, and global directories).
+5. **1-Tap Home-Screen Widget & Calm Launch (`ShiftPanicWidget`, `AnimatedSplashOverlay`):** Android home-screen widget launches directly into a rescue reset, greeted by a gentle 2.1s *Scattered to Settled* launch animation.
+6. **Always-Available Safety Guard (`CrisisSupportModal`):** Local keyword interception halts task breakdown if crisis language is detected and connects users directly to verified 24/7 helplines (US/CA `988`, India `Tele-MANAS 14416`, UK `NHS 111 / Samaritans`, AU `Lifeline`, and global directories).
 
 ---
 
@@ -130,7 +137,8 @@ ShiftApp/
 
 ### Run Locally (Expo Go)
 ```powershell
-cd ShiftApp
+git clone https://github.com/Raushankumar0720/shift120s.git
+cd shift120s
 npm install
 npx expo start -c
 ```
