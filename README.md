@@ -173,3 +173,7 @@ Set `EXPO_PUBLIC_BACKEND_URL` in `.env` (and EAS `preview` environment) to your 
 ## 7. Compliance & Non-Clinical Notice
 
 > *Shift is designed for executive-function support, somatic grounding, and overcoming daily task inertia. It is a wellness and productivity tool—not a medical device—and does not diagnose, treat, cure, or prevent any medical or mental health condition.*
+
+---
+
+© 2026 Raushan Kumar. All rights reserved.
