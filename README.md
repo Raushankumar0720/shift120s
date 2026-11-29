@@ -12,7 +12,7 @@
 
 ## App Showcase
 
-| 1. Start in 1 Tap | 2. Physiological Reset | 3. One Tiny Physical Step | 4. Late-Night Dark Mode |
+| Start in 1 Tap | Physiological Reset | One Tiny Physical Step | Late-Night Dark Mode |
 | :---: | :---: | :---: | :---: |
 | ![Home Screen Showcase](./docs/screenshots/store-1-home.png) | ![Breath Reset Showcase](./docs/screenshots/store-2-breath.png) | ![Focus Anchor Showcase](./docs/screenshots/store-3-anchor.png) | ![Dark Lavender Showcase](./docs/screenshots/store-4-dark.png) |
 | **Zero-clutter Home** with 1-tap rescue & 3-slot Brain Offload Queue | **22s Physiological Sigh** with soft haptics to lower tension first | **100s Focus Anchor** with soundscapes, voice cues & step shrinking | **Low-glare Midnight Slate + Dusty Lavender** theme for night focus |
