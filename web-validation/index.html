@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shift — Get Unstuck in 120 Seconds</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #08090C;
+      color: #F9FAFB;
+      font-family: 'Lexend', -apple-system, BlinkMacSystemFont, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 20px 16px 40px;
+    }
+    .container { width: 100%; max-width: 460px; }
+    .brand {
+      color: #2DD4BF;
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 2.5px;
+      text-align: center;
+      margin-bottom: 18px;
+    }
+    .card {
+      background: #111522;
+      border: 1px solid #212A3D;
+      border-radius: 20px;
+      padding: 26px 22px;
+    }
+    .pill {
+      display: inline-block;
+      background: rgba(45, 212, 191, 0.12);
+      border: 1px solid rgba(45, 212, 191, 0.35);
+      color: #2DD4BF;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 1.2px;
+      padding: 5px 11px;
+      border-radius: 14px;
+      margin-bottom: 14px;
+    }
+    h1 { font-size: 24px; line-height: 1.3; margin-bottom: 10px; font-weight: 800; }
+    p.sub { color: #9CA3AF; font-size: 14px; line-height: 1.6; margin-bottom: 20px; }
+    .btn {
+      width: 100%;
+      background: #2DD4BF;
+      color: #08090C;
+      border: none;
+      border-radius: 14px;
+      padding: 16px;
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .btn:hover { opacity: 0.92; }
+    .progress-wrap { margin-bottom: 18px; }
+    .progress-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: #2DD4BF;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+    .progress-bar {
+      height: 6px;
+      background: #1E2536;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .progress-fill { height: 100%; background: #2DD4BF; width: 0%; transition: width 0.25s ease; }
+    .opt {
+      width: 100%;
+      text-align: left;
+      background: #0B0E17;
+      border: 1.5px solid #212A3D;
+      color: #E2E8F0;
+      border-radius: 14px;
+      padding: 15px 16px;
+      margin-bottom: 10px;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .opt:hover { border-color: #2DD4BF; background: rgba(45, 212, 191, 0.06); }
+    .opt-badge {
+      width: 26px;
+      height: 26px;
+      border-radius: 13px;
+      background: #1B2335;
+      color: #2DD4BF;
+      font-size: 12px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .score-box {
+      text-align: center;
+      background: #0B0E17;
+      border: 1px solid rgba(45, 212, 191, 0.35);
+      border-radius: 16px;
+      padding: 20px;
+      margin-bottom: 18px;
+    }
+    .score-num { font-size: 42px; font-weight: 800; color: #2DD4BF; }
+    .price-card {
+      background: rgba(45, 212, 191, 0.08);
+      border: 2px solid #2DD4BF;
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .disclosure { color: #64748B; font-size: 11px; text-align: center; margin-top: 10px; line-height: 1.5; }
+    input[type="email"] {
+      width: 100%;
+      background: #0B0E17;
+      border: 1px solid #2A354A;
+      border-radius: 10px;
+      padding: 14px;
+      color: #F9FAFB;
+      font-family: inherit;
+      font-size: 14px;
+      margin-bottom: 12px;
+    }
+    .hidden { display: none; }
+    .debug-box {
+      margin-top: 20px;
+      background: #0B0E17;
+      border: 1px dashed #2A354A;
+      border-radius: 12px;
+      padding: 12px;
+      font-size: 11px;
+      color: #94A3B8;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="brand">SHIFT • 120s RESET</div>
+
+    <!-- Landing / Hook -->
+    <div id="view-landing" class="card">
+      <div class="pill">2-MINUTE TASK-START ASSESSMENT</div>
+      <h1 id="hook-headline">Staring at your screen for 45 minutes needing to send one email?</h1>
+      <p class="sub">
+        You’re not lazy — your brain is overloaded. Take this 60-second check to see your Behavioral Friction Index and unlock a 120-second reset.
+      </p>
+      <button class="btn" onclick="startQuiz()">START 60-SECOND CHECK ➔</button>
+      <p class="disclosure">Shift is a wellness and productivity tool, not a medical device or therapy.</p>
+    </div>
+
+    <!-- 7-Step Quiz -->
+    <div id="view-quiz" class="card hidden">
+      <div class="progress-wrap">
+        <div class="progress-meta">
+          <span id="q-step">QUESTION 1 OF 7</span>
+          <span id="q-pct">14%</span>
+        </div>
+        <div class="progress-bar"><div id="q-fill" class="progress-fill"></div></div>
+      </div>
+      <h1 id="q-text" style="font-size:20px; margin-bottom:18px;"></h1>
+      <div id="q-options"></div>
+    </div>
+
+    <!-- Paywall Fake Door -->
+    <div id="view-paywall" class="card hidden">
+      <div class="pill">ASSESSMENT COMPLETE</div>
+      <div class="score-box">
+        <div style="font-size:11px; color:#94A3B8; font-weight:700; letter-spacing:1px;">BEHAVIORAL FRICTION INDEX</div>
+        <div class="score-num" id="final-score">84%</div>
+        <div style="font-size:13px; color:#E2E8F0; font-weight:600;" id="final-profile">High Initiation Resistance</div>
+      </div>
+      <h1 style="font-size:21px;">Break task freeze in 120 seconds</h1>
+      <p class="sub">Breathe, shrink the dreaded task into one tiny physical step, and start without guilt.</p>
+
+      <div class="price-card">
+        <div>
+          <div style="font-weight:800; font-size:15px;">Annual Access</div>
+          <div style="font-size:12px; color:#94A3B8;" id="price-sub">7-day free trial, then $49.99/yr</div>
+        </div>
+        <div style="font-weight:800; font-size:20px; color:#2DD4BF;" id="price-main">$49.99<span style="font-size:12px; color:#94A3B8;">/yr</span></div>
+      </div>
+
+      <button class="btn" onclick="clickPaidCTA()">START 7-DAY FREE TRIAL ➔</button>
+      <p class="disclosure" id="price-disclosure">$49.99/year after 7-day trial. Cancel anytime. Not a medical device.</p>
+    </div>
+
+    <!-- Beta Email Capture -->
+    <div id="view-beta" class="card hidden">
+      <div class="pill">EARLY ACCESS</div>
+      <h1>You’re early — join the Shift beta</h1>
+      <p class="sub">
+        We’re rolling out invites to our iOS & Android beta this week. Enter your email to lock in your 7-day free trial invite.
+      </p>
+      <form onsubmit="submitBetaEmail(event)">
+        <input type="email" id="beta-email" placeholder="you@example.com" required />
+        <button type="submit" class="btn">JOIN BETA & CLAIM TRIAL ➔</button>
+      </form>
+      <p id="beta-thanks" class="hidden" style="color:#2DD4BF; font-weight:700; margin-top:14px; text-align:center;">
+        ✓ You’re on the list! We’ll send your beta invite shortly.
+      </p>
+    </div>
+
+    <div id="debug-box" class="debug-box hidden"></div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const hookParam = params.get('hook');
+    if (hookParam === '2') {
+      document.getElementById('hook-headline').textContent = 'Why to-do lists make task paralysis worse.';
+    }
+
+    // A/B Price Variant: ?price=34.99 | 49.99 | 69.99 (defaults to 50/50 split between 49.99 and 69.99)
+    const priceParam = params.get('price');
+    const PRICE_VARIANT = ['34.99', '49.99', '69.99'].includes(priceParam)
+      ? priceParam
+      : (Math.random() < 0.5 ? '49.99' : '69.99');
+
+    document.getElementById('price-main').innerHTML = `$${PRICE_VARIANT}<span style="font-size:12px; color:#94A3B8;">/yr</span>`;
+    document.getElementById('price-sub').textContent = `7-day free trial, then $${PRICE_VARIANT}/yr`;
+    document.getElementById('price-disclosure').textContent = `$${PRICE_VARIANT}/year after 7-day trial. Cancel anytime. Not a medical device.`;
+
+    const QUESTIONS = [
+      { q: 'Where does task paralysis hit you most?', opts: [['Mostly on my phone', 10], ['Mostly on a laptop or desktop', 12], ['Both phone and laptop', 15]] },
+      { q: 'When you need to start something important, what happens first?', opts: [['I open another app or feed', 12], ['I freeze and stare blankly', 15], ['I do tiny chores to delay', 10]] },
+      { q: 'How much unfinished clutter is open in front of you right now?', opts: [['1 to 5 items', 6], ['6 to 15 tabs, chats, or tasks', 11], ['15+ notifications and half-started things', 15]] },
+      { q: 'Where do you physically feel task resistance?', opts: [['Tight chest or shallow breathing', 12], ['Heavy, foggy head', 15], ['Restless legs or fidgeting', 10]] },
+      { q: 'How often does "I’ll start in 10 minutes" turn into 2 hours of scrolling?', opts: [['Almost every day', 15], ['3 to 4 times a week', 10], ['Occasionally when burned out', 6]] },
+      { q: 'What happens when you use standard to-do lists?', opts: [['Missing one day makes me quit', 15], ['I rewrite the list endlessly', 12], ['They do nothing when I feel frozen', 9]] },
+      { q: 'Which task triggers the biggest freeze for you?', opts: [['Overdue emails, messages, or calls', 12], ['Focused work, study, or writing', 15], ['Chores, bills, or paperwork', 10]] },
+    ];
+
+    let stepIdx = 0;
+    let totalScore = 0;
+
+    function logEv(name, extra = {}) {
+      const logs = JSON.parse(localStorage.getItem('shift_web_validation') || '[]');
+      logs.push({ name, ts: Date.now(), price: PRICE_VARIANT, hook: hookParam || '1', ...extra });
+      localStorage.setItem('shift_web_validation', JSON.stringify(logs));
+    }
+
+    function show(id) {
+      ['view-landing', 'view-quiz', 'view-paywall', 'view-beta'].forEach(v => {
+        document.getElementById(v).classList.toggle('hidden', v !== id);
+      });
+    }
+
+    function startQuiz() {
+      logEv('quiz_started');
+      show('view-quiz');
+      renderQ();
+    }
+
+    function renderQ() {
+      const q = QUESTIONS[stepIdx];
+      const pct = Math.round(((stepIdx + 1) / QUESTIONS.length) * 100);
+      document.getElementById('q-step').textContent = `QUESTION ${stepIdx + 1} OF ${QUESTIONS.length}`;
+      document.getElementById('q-pct').textContent = `${pct}%`;
+      document.getElementById('q-fill').style.width = `${pct}%`;
+      document.getElementById('q-text').textContent = q.q;
+      const box = document.getElementById('q-options');
+      box.innerHTML = '';
+      q.opts.forEach(([label, score], i) => {
+        const b = document.createElement('button');
+        b.className = 'opt';
+        b.innerHTML = `<span class="opt-badge">${String.fromCharCode(65 + i)}</span><span>${label}</span>`;
+        b.onclick = () => {
+          totalScore += score;
+          if (stepIdx < QUESTIONS.length - 1) {
+            stepIdx++;
+            renderQ();
+          } else {
+            const norm = Math.min(96, Math.max(64, Math.round((totalScore / 105) * 100)));
+            document.getElementById('final-score').textContent = `${norm}%`;
+            document.getElementById('final-profile').textContent =
+              norm >= 82 ? 'High Initiation Resistance' : 'Elevated Task Friction';
+            logEv('quiz_completed', { score: norm });
+            logEv('paywall_viewed');
+            show('view-paywall');
+          }
+        };
+        box.appendChild(b);
+      });
+    }
+
+    function clickPaidCTA() {
+      logEv('paywall_cta_clicked');
+      show('view-beta');
+    }
+
+    function submitBetaEmail(e) {
+      e.preventDefault();
+      const email = document.getElementById('beta-email').value.trim();
+      logEv('beta_email_submitted', { email });
+      document.getElementById('beta-thanks').classList.remove('hidden');
+    }
+
+    if (params.get('debug') === '1') {
+      const logs = JSON.parse(localStorage.getItem('shift_web_validation') || '[]');
+      const box = document.getElementById('debug-box');
+      box.classList.remove('hidden');
+      box.textContent = `Variant: $${PRICE_VARIANT}/yr | Events recorded: ${logs.length} (${logs.map(l => l.name).join(', ')})`;
+    }
+  </script>
+</body>
+</html>
