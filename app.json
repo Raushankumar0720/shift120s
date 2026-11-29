@@ -1,0 +1,78 @@
+{
+  "expo": {
+    "name": "Shift: Get Unstuck in 120s",
+    "slug": "shift-app",
+    "scheme": "shift",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.shift.getunstuck",
+      "infoPlist": {
+        "UIBackgroundModes": [
+          "audio"
+        ],
+        "NSMicrophoneUsageDescription": "Shift allows you to whisper what you are avoiding.",
+        "NSSpeechRecognitionUsageDescription": "Shift transcribes your avoidance into an atomic micro-step.",
+        "NSCameraUsageDescription": "Shift lets you snap a quick photo proof of your completed micro-step."
+      }
+    },
+    "android": {
+      "package": "com.shift.getunstuck",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#F6F4EF"
+      },
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.CAMERA",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "themeColor": "#F6F4EF",
+      "backgroundColor": "#F6F4EF",
+      "bundler": "metro"
+    },
+    "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#F6F4EF"
+        }
+      ],
+      "expo-audio",
+      [
+        "react-native-android-widget",
+        {
+          "widgets": [
+            {
+              "name": "ShiftPanicWidget",
+              "label": "Shift: I'm Frozen",
+              "description": "1-tap somatic reset & micro-step rescue",
+              "previewImage": "./assets/icon.png",
+              "minWidth": "180dp",
+              "minHeight": "90dp",
+              "targetCellWidth": 3,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 0
+            }
+          ]
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "c9f0daa6-c73c-4267-8906-7d391510fa38"
+      }
+    }
+  }
+}
