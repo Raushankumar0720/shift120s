@@ -14,8 +14,28 @@ import { useIsFocused, useNavigation, useRoute } from '@react-navigation/native'
 import { generateAtomicStep } from '@/services/gemini';
 import { getSubscriptionState } from '@/services/subscriptionService';
 import { trackEvent } from '@/services/analytics';
-import { FreezeLevel } from '@/core/types';
+import { inferTaskCategory } from '@/core/stuckQueueLogic';
+import { FreezeLevel, TaskCategory } from '@/core/types';
 import { useTheme } from '@/theme/ThemeContext';
+
+const CATEGORY_BREATH_COPY: Record<TaskCategory, { initial: string; exhale: string }> = {
+  comms: {
+    initial: 'Soften your jaw before opening your inbox…',
+    exhale: 'Drop your shoulders—one short reply is enough',
+  },
+  chores: {
+    initial: 'Let your body settle before standing up…',
+    exhale: 'Exhale tension—you only need to move 2 items',
+  },
+  deep_work: {
+    initial: 'Clear mental noise while step one loads…',
+    exhale: 'Drop your shoulders—you don’t have to finish today',
+  },
+  general: {
+    initial: 'Shrinking your task while you breathe…',
+    exhale: 'Drop your shoulders',
+  },
+};
 
 const { width } = Dimensions.get('window');
 const CIRCLE_SIZE = width * 0.62;
@@ -32,9 +52,12 @@ export default function BreathScreen() {
   const lastStep: string | null | undefined = route.params?.lastStep;
   const freezeLevel: FreezeLevel = route.params?.freezeLevel ?? 'stuck';
 
+  const category: TaskCategory = promptText ? inferTaskCategory(promptText) : 'general';
+  const breathCopy = CATEGORY_BREATH_COPY[category];
+
   const [phaseText, setPhaseText] = useState('Inhale deeply through your nose');
   const [subText, setSubText] = useState(
-    promptText ? 'Shrinking your task while you breathe…' : 'One soft sigh to reset…'
+    promptText ? breathCopy.initial : 'One soft sigh to reset…'
   );
   const [reduceMotion, setReduceMotion] = useState(false);
 
@@ -159,7 +182,7 @@ export default function BreathScreen() {
     // 2650ms: Long soft exhale
     schedule(() => {
       setPhaseText('Slow, soft exhale…');
-      setSubText('Drop your shoulders');
+      setSubText(breathCopy.exhale);
       safeHaptic('light');
       if (!reduceMotion) {
         scale.value = withTiming(0.52, { duration: 2800, easing: Easing.inOut(Easing.sin) });
@@ -187,7 +210,7 @@ export default function BreathScreen() {
         trackEvent('rescue_abandoned', { stage: 'breath' });
       }
     };
-  }, [isFocused, reduceMotion, scale, haloScale, haloOpacity, promptText, tryProceed]);
+  }, [isFocused, reduceMotion, scale, haloScale, haloOpacity, promptText, tryProceed, breathCopy.exhale]);
 
   const circleStyle = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],

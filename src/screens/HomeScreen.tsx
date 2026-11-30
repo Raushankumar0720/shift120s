@@ -312,19 +312,36 @@ export default function HomeScreen() {
 
           {/* Quick-Trigger Chips */}
           <View style={styles.chipsGrid}>
-            {quickChips.map((chip, idx) => (
-              <TouchableOpacity
-                key={idx}
-                style={[styles.chipPill, { backgroundColor: theme.surfaceSoft, borderColor: theme.border }]}
-                onPress={() => {
-                  setPromptInput(chip.prompt);
-                  launchRescue(chip.prompt, 'anchor');
-                }}
-              >
-                <Ionicons name={chip.icon} size={13} color={theme.accent} />
-                <Text style={[styles.chipText, { color: theme.textPrimary }]}>{chip.label}</Text>
-              </TouchableOpacity>
-            ))}
+            {quickChips.map((chip, idx) => {
+              const selected = promptInput.trim() === chip.prompt;
+              return (
+                <TouchableOpacity
+                  key={idx}
+                  style={[
+                    styles.chipPill,
+                    { backgroundColor: theme.surfaceSoft, borderColor: theme.border },
+                    selected && { backgroundColor: theme.accentSoft, borderColor: theme.accent },
+                  ]}
+                  onPress={() => {
+                    try {
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    } catch {}
+                    setPromptInput(chip.prompt);
+                  }}
+                >
+                  <Ionicons name={chip.icon} size={13} color={theme.accent} />
+                  <Text
+                    style={[
+                      styles.chipText,
+                      { color: theme.textPrimary },
+                      selected && { color: theme.accent, fontWeight: '700' },
+                    ]}
+                  >
+                    {chip.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
 
           {/* Resistance / Freeze Level */}
