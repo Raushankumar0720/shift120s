@@ -4,6 +4,7 @@
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getOfflineAtomicStep, getOfflineChecklist } from '@/core/offlineHeuristics';
+import { FreezeLevel } from '@/core/types';
 
 const BACKEND_URL_KEY = '@shift_backend_url';
 
@@ -49,6 +50,7 @@ export interface StepGenerationOptions {
   frictionProfile?: string | null;
   workContext?: 'mobile' | 'laptop' | 'hybrid' | null;
   customNotes?: string[] | null;
+  freezeLevel?: FreezeLevel;
 }
 
 /**
@@ -89,8 +91,12 @@ export async function generateAtomicStep(
     try {
       const response = await axios.post(
         proxyUrl,
-        { prompt: userMessage, mode },
-        { timeout: 4500 }
+        {
+          prompt: userMessage,
+          mode,
+          freezeLevel: options.freezeLevel ?? 'stuck',
+        },
+        { timeout: 8000 }
       );
       if (response.data && response.data.step) {
         return { step: response.data.step.trim(), source: 'proxy' };

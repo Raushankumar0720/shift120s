@@ -5,6 +5,7 @@ export type WorkContext = 'mobile' | 'laptop' | 'hybrid';
 export type BreathStyle = 'sigh' | 'energize' | 'grounding';
 export type PrimaryFriction = 'comms' | 'deep_work' | 'chores';
 export type TaskCategory = 'comms' | 'deep_work' | 'chores' | 'general';
+export type FreezeLevel = 'mild' | 'stuck' | 'frozen';
 
 export interface StuckTask {
   id: string;

@@ -11,11 +11,15 @@ Your job is to shrink their dreaded task into EXACTLY ONE non-threatening, physi
 
 STRICT CONSTRAINTS:
 1. Must be under 12 words.
-2. Must start with an immediate physical action verb (e.g., "Open", "Stand", "Place", "Write", "Put", "Pick up").
+2. Must start with an immediate physical action verb (e.g., "Open", "Stand", "Place", "Write", "Put", "Pick up", "Sit").
 3. Do NOT include planning or multi-steps (no "first... then...").
 4. Make the physical barrier to start almost zero.
 5. Never mention clinical or medical terms.
 6. Output ONLY the micro-step sentence. Do NOT use quotes or conversational filler.`;
+
+const FROZEN_STEP_ADDENDUM = `
+CRITICAL: The user is in a deep freeze / exhausted state (possibly lying in bed or staring blankly).
+Make the step an ultra-tiny 5-second physical micro-movement that breaks physical inertia first (e.g. sitting up, placing feet on floor, opening just the app or notebook).`;
 
 const CHECKLIST_SYSTEM_PROMPT = `You are Shift's task deconstructor.
 Break the user's avoided task into EXACTLY 3 sequential, tiny, physically concrete micro-steps.
@@ -50,9 +54,14 @@ export default {
     }
 
     try {
-      const body = (await request.json()) as { prompt?: string; mode?: string };
+      const body = (await request.json()) as {
+        prompt?: string;
+        mode?: string;
+        freezeLevel?: 'mild' | 'stuck' | 'frozen';
+      };
       const prompt = body?.prompt;
       const mode = body?.mode;
+      const freezeLevel = body?.freezeLevel === 'frozen' || body?.freezeLevel === 'mild' ? body.freezeLevel : 'stuck';
       if (!prompt || typeof prompt !== 'string' || !prompt.trim()) {
         return jsonResponse({ error: 'Missing prompt' }, 400);
       }
@@ -63,30 +72,80 @@ export default {
       }
 
       const isChecklist = mode === 'checklist';
-      const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`;
+      const systemPrompt = isChecklist
+        ? CHECKLIST_SYSTEM_PROMPT
+        : freezeLevel === 'frozen'
+        ? `${SINGLE_STEP_PROMPT}\n${FROZEN_STEP_ADDENDUM}`
+        : SINGLE_STEP_PROMPT;
+
+      const MODELS = [
+        'gemini-2.5-flash-lite',
+        'gemini-2.5-flash',
+        'gemini-3-flash-preview',
+        'gemini-flash-latest',
+      ];
       const payload = {
         system_instruction: {
-          parts: [{ text: isChecklist ? CHECKLIST_SYSTEM_PROMPT : SINGLE_STEP_PROMPT }],
+          parts: [{ text: systemPrompt }],
         },
         contents: [
           {
-            parts: [{ text: `Task I am avoiding: "${prompt.trim().slice(0, 400)}"` }],
+            parts: [{ text: `${prompt.trim().slice(0, 450)}` }],
           },
         ],
         generationConfig: {
           temperature: isChecklist ? 0.25 : 0.3,
-          maxOutputTokens: isChecklist ? 140 : 50,
+          maxOutputTokens: isChecklist ? 220 : 120,
+          thinkingConfig: { thinkingBudget: 0 },
         },
       };
 
-      const geminiRes = await fetch(geminiUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
+      let geminiRes: Response | null = null;
+      let lastStatus = 502;
+      for (const model of MODELS) {
+        const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+        const res = await fetch(geminiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        lastStatus = res.status;
+        if (res.ok) {
+          geminiRes = res;
+          break;
+        }
+      }
 
-      if (!geminiRes.ok) {
-        return jsonResponse({ error: 'Upstream AI request failed' }, 502);
+      // If static aliases all returned 404, query available models dynamically
+      if (!geminiRes && lastStatus === 404) {
+        const listRes = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`
+        );
+        if (listRes.ok) {
+          const listData: any = await listRes.json();
+          const candidate = (listData?.models || []).find(
+            (m: any) =>
+              Array.isArray(m.supportedGenerationMethods) &&
+              m.supportedGenerationMethods.includes('generateContent') &&
+              /flash/i.test(m.name || '')
+          );
+          if (candidate?.name) {
+            const dynUrl = `https://generativelanguage.googleapis.com/v1beta/${candidate.name}:generateContent?key=${apiKey}`;
+            const dynRes = await fetch(dynUrl, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload),
+            });
+            lastStatus = dynRes.status;
+            if (dynRes.ok) {
+              geminiRes = dynRes;
+            }
+          }
+        }
+      }
+
+      if (!geminiRes) {
+        return jsonResponse({ error: `Upstream AI request failed (${lastStatus})` }, 502);
       }
 
       const data: any = await geminiRes.json();
