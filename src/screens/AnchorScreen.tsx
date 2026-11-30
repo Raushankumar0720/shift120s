@@ -36,11 +36,13 @@ import {
   WorkContext,
 } from '@/services/subscriptionService';
 import {
+  addStuckTask,
   logFrictionEvent,
   recordCoachingSuccess,
   resolveStuckTask,
   updateStuckTaskProgress,
 } from '@/services/stuckQueueService';
+import { FreezeLevel } from '@/core/types';
 import { trackEvent } from '@/services/analytics';
 import { checkCrisisIntent } from '@/utils/crisisGuard';
 import { useTheme } from '@/theme/ThemeContext';
@@ -87,17 +89,21 @@ export default function AnchorScreen() {
   const { theme } = useTheme();
   const entryMode: 'anchor' | 'checklist' = route.params?.entryMode === 'checklist' ? 'checklist' : 'anchor';
   const taskId: string | undefined = route.params?.taskId;
-  const initialTaskTitle: string | undefined = route.params?.taskTitle;
+  const initialTaskTitle: string | undefined = route.params?.taskTitle || route.params?.promptText;
   const initialLastStep: string | null | undefined = route.params?.lastStep;
+  const freezeLevel: FreezeLevel = route.params?.freezeLevel ?? 'stuck';
+  const prefetchedStep: string | undefined = route.params?.prefetchedStep;
+  const prefetchedSource: string | undefined = route.params?.prefetchedSource;
 
   const [prompt, setPrompt] = useState(initialTaskTitle || '');
-  const [step, setStep] = useState<string | null>(null);
+  const [step, setStep] = useState<string | null>(prefetchedStep || null);
   const [checklist, setChecklist] = useState<Array<{ text: string; done: boolean }>>([]);
-  const [stepSource, setStepSource] = useState<string>('offline_heuristic');
+  const [stepSource, setStepSource] = useState<string>(prefetchedSource || 'offline_heuristic');
+  const [chainCount, setChainCount] = useState(0);
   const [loading, setLoading] = useState(false);
   const [updatingMode, setUpdatingMode] = useState<'smaller' | 'next' | null>(null);
   const [shrinkingChecklistIdx, setShrinkingChecklistIdx] = useState<number | null>(null);
-  const [showAudio, setShowAudio] = useState(false);
+  const [showAudio, setShowAudio] = useState(Boolean(prefetchedStep));
   const [flowMinutes, setFlowMinutes] = useState<number | null>(null);
   const [showChecklist, setShowChecklist] = useState(false);
   const [isRescueDone, setIsRescueDone] = useState(false);
@@ -141,27 +147,52 @@ export default function AnchorScreen() {
       if (sub.customNotes) setCustomNotes(sub.customNotes);
       setLockInMode(sub.defaultLockIn);
 
-      // Auto-resume if launched from Brain Offload queue
+      // If step was already prefetched by 5s Breath Bridge, skip duplicate fetch
+      if (prefetchedStep) {
+        trackEvent('step_shown', { mode: 'anchor', source: prefetchedSource || 'proxy', prefetched: true });
+        return;
+      }
+
+      // Auto-launch if promptText / taskTitle was passed directly (e.g. checklist or resume)
       if (initialTaskTitle) {
         setLoading(true);
-        generateAtomicStep(initialTaskTitle, {
-          mode: initialLastStep ? 'next' : 'initial',
-          previousStep: initialLastStep || undefined,
-          frictionProfile: sub.frictionProfile,
-          workContext: sub.workContext,
-          customNotes: sub.customNotes,
-        })
-          .then((res) => {
-            setStep(res.step);
-            setStepSource(res.source);
-            setShowAudio(true);
-            trackEvent('step_shown', { mode: 'anchor', source: res.source, resumed: true });
+        if (entryMode === 'checklist') {
+          generateMicroChecklist(initialTaskTitle, {
+            frictionProfile: sub.frictionProfile,
+            workContext: sub.workContext,
+            customNotes: sub.customNotes,
+            freezeLevel,
           })
-          .catch(() => {})
-          .finally(() => setLoading(false));
+            .then((res) => {
+              setChecklist(res.steps.map((text) => ({ text, done: false })));
+              setStep(res.steps[0] || initialTaskTitle);
+              setStepSource(res.source);
+              setShowChecklist(true);
+              trackEvent('step_shown', { mode: 'checklist', source: res.source });
+            })
+            .catch(() => {})
+            .finally(() => setLoading(false));
+        } else {
+          generateAtomicStep(initialTaskTitle, {
+            mode: initialLastStep ? 'next' : 'initial',
+            previousStep: initialLastStep || undefined,
+            frictionProfile: sub.frictionProfile,
+            workContext: sub.workContext,
+            customNotes: sub.customNotes,
+            freezeLevel,
+          })
+            .then((res) => {
+              setStep(res.step);
+              setStepSource(res.source);
+              setShowAudio(true);
+              trackEvent('step_shown', { mode: 'anchor', source: res.source, resumed: Boolean(taskId) });
+            })
+            .catch(() => {})
+            .finally(() => setLoading(false));
+        }
       }
     });
-  }, [initialTaskTitle, initialLastStep]);
+  }, [initialTaskTitle, initialLastStep, prefetchedStep, prefetchedSource, entryMode, freezeLevel, taskId]);
 
   const handleGenerateWithPrompt = useCallback(
     async (taskText: string) => {
@@ -203,6 +234,7 @@ export default function AnchorScreen() {
             frictionProfile,
             workContext,
             customNotes,
+            freezeLevel,
           });
           trackEvent('step_shown', { mode: 'anchor', source: res.source });
           setStep(res.step);
@@ -279,11 +311,17 @@ export default function AnchorScreen() {
           frictionProfile,
           workContext,
           customNotes,
+          freezeLevel,
         });
         setStep(res.step);
         setStepSource(res.source);
+        if (mode === 'next') {
+          setChainCount((c) => c + 1);
+        }
         try {
-          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+          Haptics.impactAsync(
+            mode === 'next' ? Haptics.ImpactFeedbackStyle.Light : Haptics.ImpactFeedbackStyle.Medium
+          );
         } catch {}
       } catch (e) {
         console.error(e);
@@ -291,8 +329,22 @@ export default function AnchorScreen() {
         setUpdatingMode(null);
       }
     },
-    [prompt, step, frictionProfile, workContext, customNotes]
+    [prompt, step, frictionProfile, workContext, customNotes, freezeLevel]
   );
+
+  const handleParkForLater = useCallback(async () => {
+    const title = prompt.trim() || step || 'Parked task';
+    if (taskId) {
+      if (step) await updateStuckTaskProgress(taskId, step);
+    } else {
+      const res = await addStuckTask(title);
+      const parked = res.queue.find((t) => t.title.toLowerCase() === title.toLowerCase()) || res.queue[0];
+      if (res.added && parked && step) {
+        await updateStuckTaskProgress(parked.id, step);
+      }
+    }
+    navigation.navigate('Home');
+  }, [prompt, step, taskId, navigation]);
 
   const handleFinish = useCallback(async () => {
     aiVoiceService.stop();
@@ -358,6 +410,18 @@ export default function AnchorScreen() {
       {/* Top Header Row */}
       <View style={styles.topBar}>
         <TouchableOpacity
+          style={[styles.backHomeBtn, { backgroundColor: theme.surfaceSoft, borderColor: theme.border }]}
+          onPress={() => {
+            aiVoiceService.stop();
+            navigation.navigate('Home');
+          }}
+          accessibilityLabel="Back to home"
+        >
+          <Ionicons name="chevron-back" size={16} color={theme.textSecondary} />
+          <Text style={[styles.backHomeBtnText, { color: theme.textSecondary }]}>Home</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
           style={[styles.crisisHeaderBtn, { backgroundColor: theme.secondarySoft, borderColor: theme.secondaryBorder }]}
           onPress={() => {
             setIsCrisisTriggered(false);
@@ -372,11 +436,13 @@ export default function AnchorScreen() {
       </View>
 
       {isRescueDone ? (
-        <View style={styles.celebrationCard}>
+        <ScrollView contentContainerStyle={styles.celebrationCard} showsVerticalScrollIndicator={false}>
           <View style={[styles.celebrationIconCircle, { backgroundColor: theme.accentSoft, borderColor: theme.accentBorder }]}>
             <Ionicons name="flash" size={28} color={theme.accent} />
           </View>
-          <Text style={[styles.celebrationEyebrow, { color: theme.accent }]}>Focus session complete</Text>
+          <Text style={[styles.celebrationEyebrow, { color: theme.accent }]}>
+            {chainCount > 0 ? `${chainCount + 1} micro-steps completed` : 'Focus session complete'}
+          </Text>
           <Text style={[styles.celebrationTitle, { color: theme.textPrimary }]}>Momentum unlocked!</Text>
           {step ? (
             <View style={[styles.completedStepBox, { backgroundColor: theme.surface, borderColor: theme.border }]}>
@@ -472,11 +538,14 @@ export default function AnchorScreen() {
                 setPrompt('');
                 setStep(null);
                 setProofUri(null);
+                setChainCount(0);
+                completedSessionRef.current = false;
                 setIsRescueDone(false);
+                navigation.navigate('Home');
               }}
             >
               <View style={styles.inlineIconRow}>
-                <Text style={[styles.buttonText, { color: theme.accentText }]}>Chain another step</Text>
+                <Text style={[styles.buttonText, { color: theme.accentText }]}>Start another task</Text>
                 <Ionicons name="arrow-forward" size={16} color={theme.accentText} />
               </View>
             </TouchableOpacity>
@@ -503,7 +572,7 @@ export default function AnchorScreen() {
               </Text>
             </View>
           </TouchableOpacity>
-        </View>
+        </ScrollView>
       ) : showChecklist ? (
         <ScrollView contentContainerStyle={styles.scrollContent}>
           <View style={[styles.stepBadge, { backgroundColor: theme.accentSoft, borderColor: theme.accentBorder }]}>
@@ -584,6 +653,13 @@ export default function AnchorScreen() {
             </View>
           </TouchableOpacity>
         </ScrollView>
+      ) : !showAudio && loading && initialTaskTitle ? (
+        <View style={[styles.celebrationCard, { flex: 1, justifyContent: 'center' }]}>
+          <ActivityIndicator size="large" color={theme.accent} />
+          <Text style={[styles.hint, { color: theme.textSecondary, marginTop: 14 }]}>
+            {entryMode === 'checklist' ? 'Splitting into 3 tiny steps…' : 'Preparing your tiny step…'}
+          </Text>
+        </View>
       ) : !showAudio ? (
         <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
           <View style={styles.inputCard}>
@@ -673,6 +749,7 @@ export default function AnchorScreen() {
         <ScrollView contentContainerStyle={styles.executionCard} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           <View style={[styles.stepBadge, { backgroundColor: theme.accentSoft, borderColor: theme.accentBorder }]}>
             <Text style={[styles.stepBadgeText, { color: theme.accent }]}>
+              Step {chainCount + 1} •{' '}
               {stepSource === 'gemini' || stepSource === 'proxy'
                 ? 'Focused micro-step'
                 : 'Gentle first step'}
@@ -693,12 +770,15 @@ export default function AnchorScreen() {
             }}
             onShrinkSmaller={flowMinutes ? undefined : () => handleRefineStep('smaller')}
             onNextStep={flowMinutes ? undefined : () => handleRefineStep('next')}
+            onPark={flowMinutes ? undefined : handleParkForLater}
             updatingMode={updatingMode}
             microStep={step}
             lockInMode={lockInMode}
             taskPrompt={prompt}
             durationSeconds={flowMinutes ? flowMinutes * 60 : 100}
             isFlowMode={Boolean(flowMinutes)}
+            countUpMode={!flowMinutes}
+            chainCount={chainCount}
           />
         </ScrollView>
       )}
@@ -740,8 +820,22 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     flexDirection: 'row',
     justifyContent: 'space-between',
+    alignItems: 'center',
     zIndex: 10,
     marginBottom: 10,
+  },
+  backHomeBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 20,
+    borderWidth: 1,
+  },
+  backHomeBtnText: {
+    fontSize: 12,
+    fontWeight: '600',
   },
   crisisHeaderBtn: {
     paddingVertical: 6,

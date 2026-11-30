@@ -50,35 +50,46 @@ export interface AudioAnchorProps {
   onFinish: () => void;
   onShrinkSmaller?: () => void;
   onNextStep?: () => void;
+  onPark?: () => void;
   updatingMode?: 'smaller' | 'next' | null;
   microStep?: string | null;
   lockInMode?: boolean;
   taskPrompt?: string;
   durationSeconds?: number;
   isFlowMode?: boolean;
+  countUpMode?: boolean;
+  chainCount?: number;
 }
 
 export const AudioAnchor: React.FC<AudioAnchorProps> = ({
   onFinish,
   onShrinkSmaller,
   onNextStep,
+  onPark,
   updatingMode = null,
   microStep,
   lockInMode = false,
   taskPrompt,
   durationSeconds = 100,
   isFlowMode = false,
+  countUpMode = true,
+  chainCount = 0,
 }) => {
   const { theme } = useTheme();
+  const isCountUp = countUpMode && !isFlowMode;
   const [secondsLeft, setSecondsLeft] = useState(durationSeconds);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const startTimeRef = useRef<number>(Date.now());
   const endTimeRef = useRef<number>(Date.now() + durationSeconds * 1000);
   const hasFinishedRef = useRef(false);
 
-  const [isVoiceEnabled, setIsVoiceEnabled] = useState(true);
-  const isVoiceEnabledRef = useRef(true);
+  const [isVoiceEnabled, setIsVoiceEnabled] = useState(false);
+  const isVoiceEnabledRef = useRef(false);
   isVoiceEnabledRef.current = isVoiceEnabled;
   const [isAudioHumEnabled, setIsAudioHumEnabled] = useState(true);
-  const [soundscape, setSoundscape] = useState<SoundscapeId>('40hz');
+  const isAudioHumEnabledRef = useRef(true);
+  isAudioHumEnabledRef.current = isAudioHumEnabled;
+  const [soundscape, setSoundscape] = useState<SoundscapeId>('rain');
   const [tabOutCount, setTabOutCount] = useState(0);
   const spokenCuesRef = useRef<Set<number>>(new Set());
   const appStateRef = useRef(AppState.currentState);
@@ -86,11 +97,13 @@ export const AudioAnchor: React.FC<AudioAnchorProps> = ({
   onFinishRef.current = onFinish;
 
   useEffect(() => {
+    startTimeRef.current = Date.now();
     endTimeRef.current = Date.now() + durationSeconds * 1000;
     hasFinishedRef.current = false;
     spokenCuesRef.current.clear();
+    setElapsedSeconds(0);
     setSecondsLeft(durationSeconds);
-  }, [durationSeconds, isFlowMode]);
+  }, [durationSeconds, isFlowMode, isCountUp]);
 
   const safeHaptic = (type: 'light' | 'success') => {
     try {
@@ -152,7 +165,9 @@ export const AudioAnchor: React.FC<AudioAnchorProps> = ({
       try {
         player.loop = true;
         player.volume = 0.45;
-        player.play();
+        if (isAudioHumEnabledRef.current) {
+          player.play();
+        }
       } catch (err) {
         console.warn('[AudioAnchor] Error playing binaural audio:', err);
       }
@@ -182,6 +197,11 @@ export const AudioAnchor: React.FC<AudioAnchorProps> = ({
   // Timer, Somatic Haptic Grounding & AI Voice Cue Dispatcher (wall-clock accurate across screen lock)
   useEffect(() => {
     const syncRemaining = () => {
+      if (isCountUp) {
+        const elapsed = Math.max(0, Math.floor((Date.now() - startTimeRef.current) / 1000));
+        setElapsedSeconds(elapsed);
+        return elapsed;
+      }
       const remaining = Math.max(0, Math.ceil((endTimeRef.current - Date.now()) / 1000));
       setSecondsLeft(remaining);
       if (remaining <= 0 && !hasFinishedRef.current) {
@@ -199,12 +219,17 @@ export const AudioAnchor: React.FC<AudioAnchorProps> = ({
     };
 
     const timer = setInterval(() => {
-      const nextSecond = syncRemaining();
-      if (nextSecond <= 0) {
+      const nextVal = syncRemaining();
+      if (!isCountUp && nextVal <= 0) {
         clearInterval(timer);
         return;
       }
 
+      if (isCountUp) {
+        return;
+      }
+
+      const nextSecond = nextVal;
       const elapsed = durationSeconds - nextSecond;
 
       if (isFlowMode) {
@@ -249,7 +274,7 @@ export const AudioAnchor: React.FC<AudioAnchorProps> = ({
       clearInterval(timer);
       appStateSub.remove();
     };
-  }, [player, durationSeconds, isFlowMode]);
+  }, [player, durationSeconds, isFlowMode, isCountUp]);
 
   // Lock-In Mode: detect tab-outs via AppState & fire local anti-snooze notification
   useEffect(() => {
@@ -361,22 +386,53 @@ export const AudioAnchor: React.FC<AudioAnchorProps> = ({
   };
 
   const progressPercent = Math.round(((durationSeconds - secondsLeft) / durationSeconds) * 100);
-  const formattedTime = isFlowMode
+  const formattedTime = isCountUp
+    ? `${Math.floor(elapsedSeconds / 60)}:${String(elapsedSeconds % 60).padStart(2, '0')}`
+    : isFlowMode
     ? `${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, '0')}`
     : `${secondsLeft}s`;
 
   return (
     <View style={styles.container}>
-      {/* Subtle, Non-Stressful Ambient Aura */}
-      <View style={[styles.timerCircle, { backgroundColor: theme.surface, borderColor: theme.accentBorder, shadowColor: theme.accent }]}>
-        <Text style={[styles.timerNumber, { color: theme.textPrimary, opacity: 0.72 }]}>{formattedTime}</Text>
-        <Text style={[styles.timerLabel, { color: theme.accent }]}>{isFlowMode ? 'Gentle flow' : 'Anchor'}</Text>
-      </View>
+      {/* Quiet Count-Up / Flow Indicator (Never a stressful cage) */}
+      {isCountUp ? (
+        <View style={[styles.countUpPill, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+          <Ionicons name="time-outline" size={14} color={theme.accent} />
+          <Text style={[styles.countUpText, { color: theme.textPrimary }]}>{formattedTime}</Text>
+          <Text style={[styles.countUpDivider, { color: theme.border }]}>•</Text>
+          <Text style={[styles.countUpHint, { color: theme.textMuted }]}>
+            {chainCount > 0 ? `${chainCount} step${chainCount === 1 ? '' : 's'} chained` : 'Stop anytime after this'}
+          </Text>
+        </View>
+      ) : (
+        <>
+          <View style={[styles.timerCircle, { backgroundColor: theme.surface, borderColor: theme.accentBorder, shadowColor: theme.accent }]}>
+            <Text style={[styles.timerNumber, { color: theme.textPrimary, opacity: 0.72 }]}>{formattedTime}</Text>
+            <Text style={[styles.timerLabel, { color: theme.accent }]}>{isFlowMode ? 'Gentle flow' : 'Anchor'}</Text>
+          </View>
+          <View style={[styles.progressBarBackground, { backgroundColor: theme.surfaceSoft }]}>
+            <View style={[styles.progressBarFill, { backgroundColor: theme.accent, width: `${progressPercent}%` }]} />
+          </View>
+        </>
+      )}
 
-      {/* Progress Bar */}
-      <View style={[styles.progressBarBackground, { backgroundColor: theme.surfaceSoft }]}>
-        <View style={[styles.progressBarFill, { backgroundColor: theme.accent, width: `${progressPercent}%` }]} />
-      </View>
+      {/* Momentum Chain Dots */}
+      {isCountUp && (
+        <View style={styles.chainDotsRow}>
+          {[0, 1, 2, 3, 4].map((idx) => {
+            const filled = idx < chainCount;
+            return (
+              <View
+                key={idx}
+                style={[
+                  styles.chainDot,
+                  { backgroundColor: filled ? theme.accent : theme.surfaceSoft, borderColor: filled ? theme.accent : theme.border },
+                ]}
+              />
+            );
+          })}
+        </View>
+      )}
 
       {lockInMode && (
         <View style={[styles.lockInBanner, { backgroundColor: theme.secondarySoft, borderColor: theme.secondaryBorder }]}>
@@ -535,9 +591,26 @@ export const AudioAnchor: React.FC<AudioAnchorProps> = ({
 
       <TouchableOpacity style={[styles.skipBtn, { backgroundColor: theme.accent }]} onPress={handleSkip}>
         <Text style={[styles.skipBtnText, { color: theme.accentText }]}>
-          {isFlowMode ? "I'm good — finish sprint ➔" : 'I finished this step ➔'}
+          {isFlowMode ? "I'm good — finish sprint ➔" : 'Finish & log win ➔'}
         </Text>
       </TouchableOpacity>
+
+      {onPark && !isFlowMode && (
+        <TouchableOpacity
+          style={styles.parkBtn}
+          onPress={() => {
+            aiVoiceService.stop();
+            if (player) {
+              try {
+                player.pause();
+              } catch {}
+            }
+            onPark();
+          }}
+        >
+          <Text style={[styles.parkBtnText, { color: theme.textMuted }]}>Park for later (save to queue)</Text>
+        </TouchableOpacity>
+      )}
     </View>
   );
 };
@@ -547,6 +620,49 @@ const styles = StyleSheet.create({
     width: '100%',
     alignItems: 'center',
     paddingVertical: 10,
+  },
+  countUpPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 20,
+    borderWidth: 1,
+    marginBottom: 14,
+  },
+  countUpText: {
+    fontSize: 15,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  countUpDivider: {
+    fontSize: 14,
+  },
+  countUpHint: {
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  chainDotsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 18,
+  },
+  chainDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    borderWidth: 1,
+  },
+  parkBtn: {
+    marginTop: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+  },
+  parkBtnText: {
+    fontSize: 13,
+    fontWeight: '600',
   },
   timerCircle: {
     width: 150,
