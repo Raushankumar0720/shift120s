@@ -21,6 +21,9 @@ const FROZEN_STEP_ADDENDUM = `
 CRITICAL: The user is in a deep freeze / exhausted state (possibly lying in bed or staring blankly).
 Make the step an ultra-tiny 5-second physical micro-movement that breaks physical inertia first (e.g. sitting up, placing feet on floor, opening just the app or notebook).`;
 
+const MILD_STEP_ADDENDUM = `
+NOTE: The user has mild hesitation (not deeply frozen). Give a crisp, concrete 2-minute starting action that builds immediate momentum.`;
+
 const CHECKLIST_SYSTEM_PROMPT = `You are Shift's task deconstructor.
 Break the user's avoided task into EXACTLY 3 sequential, tiny, physically concrete micro-steps.
 Each step must be under 10 words and start with an immediate physical action verb.
@@ -72,11 +75,13 @@ export default {
       }
 
       const isChecklist = mode === 'checklist';
-      const systemPrompt = isChecklist
-        ? CHECKLIST_SYSTEM_PROMPT
-        : freezeLevel === 'frozen'
-        ? `${SINGLE_STEP_PROMPT}\n${FROZEN_STEP_ADDENDUM}`
-        : SINGLE_STEP_PROMPT;
+      const basePrompt = isChecklist ? CHECKLIST_SYSTEM_PROMPT : SINGLE_STEP_PROMPT;
+      const systemPrompt =
+        freezeLevel === 'frozen'
+          ? `${basePrompt}\n${FROZEN_STEP_ADDENDUM}`
+          : freezeLevel === 'mild'
+          ? `${basePrompt}\n${MILD_STEP_ADDENDUM}`
+          : basePrompt;
 
       const MODELS = [
         'gemini-2.5-flash-lite',

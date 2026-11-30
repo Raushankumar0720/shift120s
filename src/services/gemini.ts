@@ -141,8 +141,9 @@ export async function generateMicroChecklist(
         {
           prompt: `Break this task into 3 tiny numbered physical steps (1., 2., 3.) under 10 words each: "${cleanPrompt}".${deviceContext}${notesContext}`,
           mode: 'checklist',
+          freezeLevel: options.freezeLevel ?? 'stuck',
         },
-        { timeout: 7000 }
+        { timeout: 8000 }
       );
       if (response.data?.steps && Array.isArray(response.data.steps) && response.data.steps.length >= 2) {
         return { steps: response.data.steps.slice(0, 3), source: 'proxy' };
