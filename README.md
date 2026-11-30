@@ -6,7 +6,7 @@
 ![Cloudflare Workers](https://img.shields.io/badge/AI%20Proxy-Cloudflare%20Workers-F38020?style=flat-square&logo=cloudflare&logoColor=white)
 ![Offline First](https://img.shields.io/badge/Architecture-Offline--First-9B8FB8?style=flat-square)
 
-> **One-line pitch:** A calm, offline-first mobile app that breaks task paralysis in **120 seconds** by pairing a 22-second physiological breathing reset with one tiny, physical micro-step.
+> **One-line pitch:** A calm, offline-first mobile app that breaks task paralysis in seconds by pairing an instant **freeze-level input** and **5-second Breath Bridge** with a zero-guilt **Momentum Chain**.
 
 ---
 
@@ -31,14 +31,15 @@ Traditional to-do lists and productivity apps assume the user lacks **organizati
 
 ## 2. The Solution
 
-**Shift** replaces planning with a **120-second somatic-to-action loop** (`Reset → Shrink → Anchor → Flow`):
+**Shift** replaces planning with an **input-first somatic-to-action loop** (`Dump → 5s Breath → 1 Tiny Step → Momentum Chain`):
 
-1. **22-Second Somatic Reset (`BreathScreen`):** A gentle guided breathing circle (Physiological Sigh, Alertness Reset, or Box Grounding) with subtle haptic cues lowers physical tension before asking for any cognitive effort.
-2. **Micro-Step Deconstruction (`AnchorScreen`):** Shrinks whatever the user is avoiding into **one concrete physical movement under 12 words** (e.g., *"Open a blank doc and title it Draft."*), or a **3-step micro-checklist** — with a 1-tap **Shrink smaller** escape hatch if a step still feels too big.
-3. **100-Second Audio Anchor (`AudioAnchor`):** Pairs the single step with calm background soundscapes (`40Hz` focus hum, `Brown Noise`, `Soft Rain`), gentle on-device voice pacing (`expo-speech`), optional **Lock-In Mode** reminders, and **10m / 25m Stay-in-Flow** sprints once momentum starts.
-4. **3-Slot Brain Offload Queue (`HomeScreen`):** Lets users park up to **3** stuck tasks (hard-capped at 3 to prevent overwhelm) with automatic resume from their last micro-step.
-5. **1-Tap Home-Screen Widget & Calm Launch (`ShiftPanicWidget`, `AnimatedSplashOverlay`):** Android home-screen widget launches directly into a rescue reset, greeted by a gentle 2.1s *Scattered to Settled* launch animation.
-6. **Always-Available Safety Guard (`CrisisSupportModal`):** Local keyword interception halts task breakdown if crisis language is detected and connects users directly to verified 24/7 helplines (US/CA `988`, India `Tele-MANAS 14416`, UK `NHS 111 / Samaritans`, AU `Lifeline`, and global directories).
+1. **Calm Living Home (`HomeScreen`, `CalmHeroVisual`):** Opens directly to a serene, gently animated hero and a single prompt (*"What are you avoiding right now?"*), 4 tailored quick chips, and a 3-state **Freeze Level** selector (`Mild` / `Stuck` / `Frozen`).
+2. **5-Second Breath Bridge (`BreathScreen`):** Fires the AI step request immediately while guiding **one 5.5-second physiological sigh** (`1.8s inhale → 0.85s top-up → 2.8s soft exhale`), turning wait time into calm nervous-system relief.
+3. **Single-Step Momentum Chain (`AnchorScreen`, `AudioAnchor`):** Displays **one concrete physical micro-step under 12 words** at a time with a quiet count-up timer (`0:00`), 5-dot momentum chain, **Did it → Next step**, **Too big → Shrink**, and **Park for later** (plus optional **3-step checklist** mode).
+4. **Quiet Ambient Audio (`AudioAnchor`):** Pairs your step with **Soft Rain** (default), **Brown Noise**, or **40Hz Focus Sound**, with robotic OS voice (`expo-speech`) muted by default (opt-in) and optional **10m / 25m Stay-in-Flow** sprints.
+5. **3-Slot Brain Offload Queue (`HomeScreen`):** Lets users park up to **3** stuck tasks (hard-capped at 3 to prevent overwhelm) with automatic resume from their last micro-step.
+6. **1-Tap Home-Screen Widget & Calm Launch (`ShiftPanicWidget`, `AnimatedSplashOverlay`):** Android home-screen widget launches directly into a rescue reset, greeted by a gentle 2.1s *Scattered to Settled* launch animation.
+7. **Always-Available Safety Guard (`CrisisSupportModal`):** Local keyword interception halts task breakdown if crisis language is detected and connects users directly to verified 24/7 helplines (US/CA `988`, India `Tele-MANAS 14416`, UK `NHS 111 / Samaritans`, AU `Lifeline`, and global directories).
 
 ---
 
@@ -47,7 +48,7 @@ Traditional to-do lists and productivity apps assume the user lacks **organizati
 | Principle | How Shift Implements It |
 | :--- | :--- |
 | **Calm, Zero-Clutter UI** | Default **Warm Sand (`#F6F4EF`) + Muted Sage Green (`#6B8F7B`)** light theme and optional **Midnight Slate (`#121417`) + Dusty Lavender (`#9B8FB8`)** dark theme. No red badges, no streak shaming, `>= 48px` touch targets, `Lexend` rounded typography. |
-| **Somatic Before Cognitive** | Calms the body (`22s` breathing) before asking the brain to pick a task. |
+| **Input-First + 5s Breath Bridge** | Lets the user dump what's stuck first, then calms the body during a 5.5s physiological sigh while AI prepares step one. |
 | **Offline-First, Zero-Failure** | Every AI request falls back seamlessly to pure local heuristics (`src/core/offlineHeuristics.ts`) — users never see an API error or setup prompt. |
 | **Zero-Config & Key-Safe** | End users never enter API keys. Live Gemini requests route through a Cloudflare Worker proxy (`backend/worker.ts`) where `GEMINI_API_KEY` stays server-side. |
 | **Local-First Privacy** | Stats, Stuck Queue, theme preference, and friction insights stay on-device via Zustand + `AsyncStorage`. |
@@ -104,8 +105,9 @@ ShiftApp/
 │   │   └── ThemeContext.tsx       # Warm Sand + Sage (Light) & Midnight + Lavender (Dark)
 │   ├── components/
 │   │   ├── AnimatedSplashOverlay.tsx # 2.15s "Scattered to Settled" Reanimated launch
+│   │   ├── CalmHeroVisual.tsx     # Breathing editorial hero illustration (Light & Dark)
 │   │   ├── BreathCircle.tsx       # 60fps Reanimated breathing guide
-│   │   ├── AudioAnchor.tsx        # 100s / Flow timer, soundscapes, Lock-In & voice cues
+│   │   ├── AudioAnchor.tsx        # Count-up Momentum Chain, soundscapes, Lock-In & Flow sprints
 │   │   └── CrisisSupportModal.tsx # Verified 24/7 global helplines modal
 │   └── screens/
 │       ├── WelcomeOnboardingScreen.tsx
