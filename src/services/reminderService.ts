@@ -6,6 +6,8 @@ import * as Notifications from 'expo-notifications';
 
 const REMINDER_ENABLED_KEY = '@shift_daily_reminder_enabled';
 const REMINDER_PRESET_KEY = '@shift_daily_reminder_preset';
+const REMINDER_HOUR_KEY = '@shift_daily_reminder_hour';
+const REMINDER_MINUTE_KEY = '@shift_daily_reminder_minute';
 const REMINDER_ID_KEY = '@shift_daily_reminder_notif_id';
 const PINNED_ENABLED_KEY = '@shift_pinned_panic_enabled';
 const PINNED_ID_KEY = '@shift_pinned_panic_notif_id';
@@ -20,30 +22,57 @@ export const REMINDER_PRESET_LABELS: Record<ReminderPreset, { label: string; hou
 
 export interface ReminderSettings {
   enabled: boolean;
-  preset: ReminderPreset;
+  hour: number;
+  minute: number;
+}
+
+export function formatReminderTime(hour: number, minute: number): string {
+  const safeHour = ((hour % 24) + 24) % 24;
+  const safeMin = ((minute % 60) + 60) % 60;
+  const period = safeHour >= 12 ? 'PM' : 'AM';
+  const h12 = safeHour % 12 === 0 ? 12 : safeHour % 12;
+  return `${h12}:${String(safeMin).padStart(2, '0')} ${period}`;
 }
 
 export async function getReminderSettings(): Promise<ReminderSettings> {
   try {
-    const [enabledStr, presetStr] = await Promise.all([
+    const [enabledStr, presetStr, hourStr, minStr] = await Promise.all([
       AsyncStorage.getItem(REMINDER_ENABLED_KEY),
       AsyncStorage.getItem(REMINDER_PRESET_KEY),
+      AsyncStorage.getItem(REMINDER_HOUR_KEY),
+      AsyncStorage.getItem(REMINDER_MINUTE_KEY),
     ]);
-    const preset: ReminderPreset =
-      presetStr === '9:30' || presetStr === '14:00' || presetStr === '19:00' ? presetStr : '9:30';
+
+    let hour = 9;
+    let minute = 30;
+    if (hourStr !== null && minStr !== null) {
+      const parsedH = Number(hourStr);
+      const parsedM = Number(minStr);
+      if (Number.isInteger(parsedH) && parsedH >= 0 && parsedH <= 23) hour = parsedH;
+      if (Number.isInteger(parsedM) && parsedM >= 0 && parsedM <= 59) minute = parsedM;
+    } else if (presetStr === '9:30' || presetStr === '14:00' || presetStr === '19:00') {
+      hour = REMINDER_PRESET_LABELS[presetStr].hour;
+      minute = REMINDER_PRESET_LABELS[presetStr].minute;
+    }
+
     return {
       enabled: enabledStr === 'true',
-      preset,
+      hour,
+      minute,
     };
   } catch {
-    return { enabled: false, preset: '9:30' };
+    return { enabled: false, hour: 9, minute: 30 };
   }
 }
 
 export async function setDailyReminder(
   enabled: boolean,
-  preset: ReminderPreset
+  hour: number,
+  minute: number
 ): Promise<ReminderSettings> {
+  const safeHour = Math.max(0, Math.min(23, Math.floor(hour)));
+  const safeMinute = Math.max(0, Math.min(59, Math.floor(minute)));
+
   try {
     const prevId = await AsyncStorage.getItem(REMINDER_ID_KEY);
     if (prevId) {
@@ -55,10 +84,9 @@ export async function setDailyReminder(
       const perm = await Notifications.requestPermissionsAsync();
       if (!perm.granted) {
         await AsyncStorage.setItem(REMINDER_ENABLED_KEY, 'false');
-        return { enabled: false, preset };
+        return { enabled: false, hour: safeHour, minute: safeMinute };
       }
 
-      const { hour, minute } = REMINDER_PRESET_LABELS[preset];
       const notifId = await Notifications.scheduleNotificationAsync({
         content: {
           title: '🌱 Got 1 task you are putting off?',
@@ -67,8 +95,8 @@ export async function setDailyReminder(
         },
         trigger: {
           type: Notifications.SchedulableTriggerInputTypes.DAILY,
-          hour,
-          minute,
+          hour: safeHour,
+          minute: safeMinute,
         },
       });
       await AsyncStorage.setItem(REMINDER_ID_KEY, notifId);
@@ -76,13 +104,14 @@ export async function setDailyReminder(
 
     await Promise.all([
       AsyncStorage.setItem(REMINDER_ENABLED_KEY, enabled ? 'true' : 'false'),
-      AsyncStorage.setItem(REMINDER_PRESET_KEY, preset),
+      AsyncStorage.setItem(REMINDER_HOUR_KEY, String(safeHour)),
+      AsyncStorage.setItem(REMINDER_MINUTE_KEY, String(safeMinute)),
     ]);
 
-    return { enabled, preset };
+    return { enabled, hour: safeHour, minute: safeMinute };
   } catch (err) {
     console.warn('[ReminderService] Error updating reminder:', err);
-    return { enabled: false, preset };
+    return { enabled: false, hour: safeHour, minute: safeMinute };
   }
 }
 
