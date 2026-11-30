@@ -21,6 +21,7 @@ import OnboardingQuizScreen from '@/screens/OnboardingQuizScreen';
 import PaywallScreen from '@/screens/PaywallScreen';
 import { AnimatedSplashOverlay } from '@/components/AnimatedSplashOverlay';
 import { getSubscriptionState } from '@/services/subscriptionService';
+import { FreezeLevel } from '@/core/types';
 import { trackEvent } from '@/services/analytics';
 import { ThemeProvider, useTheme } from '@/theme/ThemeContext';
 
@@ -31,6 +32,10 @@ export type AnchorParams = {
   taskId?: string;
   taskTitle?: string;
   lastStep?: string | null;
+  promptText?: string;
+  freezeLevel?: FreezeLevel;
+  prefetchedStep?: string;
+  prefetchedSource?: 'gemini' | 'proxy' | 'offline_heuristic';
 };
 
 export type RootStackParamList = {
@@ -100,20 +105,16 @@ function AppNavigator() {
   useEffect(() => {
     trackEvent('app_open');
     getSubscriptionState()
-      .then((state) => {
-        if (state.hasCompletedOnboarding) {
-          setInitialRoute('Home');
-        } else {
-          setInitialRoute('WelcomeOnboarding');
-        }
+      .then(() => {
+        setInitialRoute('Home');
       })
       .catch(() => {
-        setInitialRoute('WelcomeOnboarding');
+        setInitialRoute('Home');
       });
 
     const sub = Notifications.addNotificationResponseReceivedListener(() => {
       if (navRef.current?.isReady()) {
-        navRef.current.navigate('Breath');
+        navRef.current.navigate('Home');
       }
     });
 

@@ -11,11 +11,14 @@ import {
   Switch,
   Modal,
   TextInput,
+  Keyboard,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import { useNavigation, useIsFocused } from '@react-navigation/native';
+import { CalmHeroVisual } from '@/components/CalmHeroVisual';
 import { CrisisSupportModal } from '@/components/CrisisSupportModal';
 import { getWinsThisWeek } from '@/services/statsService';
 import {
@@ -36,9 +39,52 @@ import {
   getFunnelSummary,
   trackEvent,
 } from '@/services/analytics';
-import { canStartRescue } from '@/services/subscriptionService';
+import { FreezeLevel, PrimaryFriction, WorkContext } from '@/core/types';
+import { checkCrisisIntent } from '@/utils/crisisGuard';
 import { useShiftStore } from '@/store/useShiftStore';
 import { useTheme } from '@/theme/ThemeContext';
+
+const FREEZE_LEVELS: Array<{ id: FreezeLevel; label: string; hint: string }> = [
+  { id: 'mild', label: 'Mild', hint: 'A bit hesitant' },
+  { id: 'stuck', label: 'Stuck', hint: 'Can’t start' },
+  { id: 'frozen', label: 'Frozen', hint: 'Drained / overwhelmed' },
+];
+
+function getQuickChips(
+  primaryFriction: PrimaryFriction,
+  workContext: WorkContext
+): Array<{ label: string; icon: keyof typeof Ionicons.glyphMap; prompt: string }> {
+  if (primaryFriction === 'comms') {
+    return [
+      { label: 'Reply to 1 chat', icon: 'chatbubble-outline', prompt: 'Replying to an unread message or chat' },
+      { label: 'Overdue email', icon: 'mail-outline', prompt: 'Replying to an overdue email' },
+      { label: 'Quick call', icon: 'call-outline', prompt: 'Making a dreaded phone call' },
+      { label: '2-min tidy', icon: 'sparkles-outline', prompt: 'Tidying up my immediate space' },
+    ];
+  }
+  if (primaryFriction === 'chores') {
+    return [
+      { label: 'Pick up 2 items', icon: 'sparkles-outline', prompt: 'Cleaning up a messy room or laundry' },
+      { label: 'Open 1 bill', icon: 'document-text-outline', prompt: 'Opening an overdue bill or paperwork' },
+      { label: 'Quick call', icon: 'call-outline', prompt: 'Making a dreaded phone call or errand' },
+      { label: 'Unread message', icon: 'mail-outline', prompt: 'Replying to an overdue message' },
+    ];
+  }
+  if (workContext === 'mobile') {
+    return [
+      { label: 'Outline in Notes', icon: 'create-outline', prompt: 'Starting a study or work outline on my phone' },
+      { label: 'Unread email', icon: 'mail-outline', prompt: 'Replying to an overwhelming email' },
+      { label: 'Difficult call', icon: 'call-outline', prompt: 'Making a dreaded phone call' },
+      { label: 'Tidy space', icon: 'sparkles-outline', prompt: 'Cleaning up my room' },
+    ];
+  }
+  return [
+    { label: 'Work / study doc', icon: 'document-text-outline', prompt: 'Working on a report or study document' },
+    { label: 'Touch 1 task', icon: 'code-slash-outline', prompt: 'Starting a difficult coding or work task' },
+    { label: 'Unread email', icon: 'mail-outline', prompt: 'Replying to an overwhelming email' },
+    { label: 'Tidy space', icon: 'sparkles-outline', prompt: 'Cleaning up a messy room' },
+  ];
+}
 
 export default function HomeScreen() {
   const navigation = useNavigation<any>();
@@ -54,12 +100,16 @@ export default function HomeScreen() {
     resolveTask,
   } = useShiftStore();
 
+  const [promptInput, setPromptInput] = useState('');
+  const [freezeLevel, setFreezeLevel] = useState<FreezeLevel>('stuck');
   const [showCrisisModal, setShowCrisisModal] = useState(false);
+  const [isCrisisTriggered, setIsCrisisTriggered] = useState(false);
   const [reminder, setReminder] = useState<ReminderSettings>({ enabled: false, preset: '9:30' });
   const [pinnedEnabled, setPinnedEnabled] = useState(false);
   const [showOffloadModal, setShowOffloadModal] = useState(false);
   const [offloadInput, setOffloadInput] = useState('');
   const [showReportModal, setShowReportModal] = useState(false);
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showDebugModal, setShowDebugModal] = useState(false);
   const [debugCounts, setDebugCounts] = useState<Record<FunnelEventName, number> | null>(null);
   const [debugRecent, setDebugRecent] = useState<FunnelEvent[]>([]);
@@ -105,25 +155,15 @@ export default function HomeScreen() {
     await resolveTask(id);
   };
 
-  const handleResumeTask = async (task: StuckTask) => {
-    const gateCheck = await canStartRescue();
-    if (!gateCheck.allowed) {
-      Alert.alert(
-        'Weekly Free Limit Reached',
-        'You have used your 3 free weekly rescues. Upgrade to Pro for unlimited somatic interventions.',
-        [
-          { text: 'View Pro Plan', onPress: () => navigation.navigate('Paywall') },
-          { text: 'Maybe Later', style: 'cancel' },
-        ]
-      );
-      return;
-    }
+  const handleResumeTask = (task: StuckTask) => {
     trackEvent('rescue_started', { mode: 'resume_queue' });
     navigation.navigate('Breath', {
       entryMode: 'anchor',
       taskId: task.id,
       taskTitle: task.title,
       lastStep: task.lastStep,
+      promptText: task.title,
+      freezeLevel,
     });
   };
 
@@ -142,62 +182,77 @@ export default function HomeScreen() {
     setReminder(updated);
   };
 
-  const handleStartRescue = async (mode: 'anchor' | 'checklist' = 'anchor') => {
-    const gateCheck = await canStartRescue();
-    if (!gateCheck.allowed) {
-      Alert.alert(
-        'Weekly Free Limit Reached',
-        'You have used your 3 free weekly rescues. Upgrade to Pro for unlimited somatic interventions and live AI deconstruction.',
-        [
-          { text: 'View Pro Plan', onPress: () => navigation.navigate('Paywall') },
-          { text: 'Maybe Later', style: 'cancel' },
-        ]
-      );
+  const launchRescue = (taskText: string, mode: 'anchor' | 'checklist' = 'anchor') => {
+    Keyboard.dismiss();
+    const clean = taskText.trim();
+    if (!clean) {
+      Alert.alert('What feels stuck?', 'Type a quick word or tap one of the chips above.');
       return;
     }
 
+    const crisisCheck = checkCrisisIntent(clean);
+    if (crisisCheck.isCrisis) {
+      setIsCrisisTriggered(true);
+      setShowCrisisModal(true);
+      return;
+    }
+
+    try {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    } catch {}
     trackEvent('rescue_started', { mode });
+    setPromptInput('');
     if (mode === 'checklist') {
-      navigation.navigate('Anchor', { entryMode: 'checklist' });
+      navigation.navigate('Anchor', {
+        entryMode: 'checklist',
+        promptText: clean,
+        freezeLevel,
+      });
     } else {
-      navigation.navigate('Breath');
+      navigation.navigate('Breath', {
+        entryMode: 'anchor',
+        promptText: clean,
+        freezeLevel,
+      });
     }
   };
+
+  const primaryFriction = subState?.primaryFriction ?? 'deep_work';
+  const workContext = subState?.workContext ?? 'hybrid';
+  const quickChips = getQuickChips(primaryFriction, workContext);
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.bg }]}>
       <StatusBar style={theme.statusBar} />
-      <ScrollView contentContainerStyle={styles.scrollContainer} showsVerticalScrollIndicator={false}>
-        {/* Top Header Row */}
+      <ScrollView
+        contentContainerStyle={styles.scrollContainer}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
+        {/* Minimal Top Header */}
         <View style={styles.headerRow}>
-          {/* Subscription Tier Pill */}
-          {subState?.isPro ? (
-            <TouchableOpacity
-              style={[styles.proPill, { backgroundColor: theme.accentSoft, borderColor: theme.accentBorder }]}
-              onPress={() => navigation.navigate('Paywall')}
-            >
-              <View style={styles.pillRow}>
-                <Ionicons name="sparkles" size={12} color={theme.accent} />
-                <Text style={[styles.proPillText, { color: theme.accent }]}>Pro unlimited</Text>
-              </View>
-            </TouchableOpacity>
-          ) : (
-            <TouchableOpacity
-              style={[styles.freePill, { backgroundColor: theme.surfaceSoft, borderColor: theme.border }]}
-              onPress={() => navigation.navigate('Paywall')}
-            >
-              <View style={styles.pillRow}>
-                <Ionicons name="flash-outline" size={12} color={theme.textSecondary} />
-                <Text style={[styles.freePillText, { color: theme.textSecondary }]}>
-                  {subState?.weeklyRescuesRemaining ?? 3}/3 free left
-                </Text>
-              </View>
-            </TouchableOpacity>
-          )}
+          <TouchableOpacity onLongPress={handleOpenDebug} delayLongPress={600} activeOpacity={0.85}>
+            <View style={styles.brandRow}>
+              <Image
+                source={require('../../assets/icon.png')}
+                style={[styles.logoSmall, { borderColor: theme.accentBorder }]}
+                resizeMode="contain"
+              />
+              <Text style={[styles.brandText, { color: theme.textPrimary }]}>Shift</Text>
+            </View>
+          </TouchableOpacity>
 
           <View style={styles.headerRightGroup}>
             <TouchableOpacity
-              style={[styles.themeToggleBtn, { backgroundColor: theme.surfaceSoft, borderColor: theme.border }]}
+              style={[styles.iconBtn, { backgroundColor: theme.surfaceSoft, borderColor: theme.border }]}
+              onPress={() => setShowReportModal(true)}
+              accessibilityLabel="Weekly progress report"
+            >
+              <Ionicons name="bar-chart-outline" size={16} color={theme.accent} />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.iconBtn, { backgroundColor: theme.surfaceSoft, borderColor: theme.border }]}
               onPress={toggleTheme}
               accessibilityLabel={isDark ? 'Switch to Light Sage theme' : 'Switch to Dark Lavender theme'}
             >
@@ -205,105 +260,141 @@ export default function HomeScreen() {
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.crisisHelpPill, { backgroundColor: theme.secondarySoft, borderColor: theme.secondaryBorder }]}
-              onPress={() => setShowCrisisModal(true)}
-              accessibilityLabel="Crisis support and helplines"
+              style={[styles.iconBtn, { backgroundColor: theme.surfaceSoft, borderColor: theme.border }]}
+              onPress={() => setShowSettingsModal(true)}
+              accessibilityLabel="Settings and preferences"
             >
-              <View style={styles.pillRow}>
-                <Ionicons name="heart-outline" size={12} color={theme.secondaryAccent} />
-                <Text style={[styles.crisisHelpPillText, { color: theme.secondaryAccent }]}>Helplines</Text>
-              </View>
+              <Ionicons name="options-outline" size={16} color={theme.textSecondary} />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.iconBtn, { backgroundColor: theme.secondarySoft, borderColor: theme.secondaryBorder }]}
+              onPress={() => {
+                setIsCrisisTriggered(false);
+                setShowCrisisModal(true);
+              }}
+              accessibilityLabel="24/7 helplines"
+            >
+              <Ionicons name="heart-outline" size={16} color={theme.secondaryAccent} />
             </TouchableOpacity>
           </View>
         </View>
 
-        {/* Brand Center Hero (Long-press logo for Funnel Debug) */}
-        <View style={styles.heroSection}>
-          <TouchableOpacity onLongPress={handleOpenDebug} delayLongPress={600} activeOpacity={0.9}>
-            <Image
-              source={require('../../assets/icon.png')}
-              style={[styles.logoImage, { borderColor: theme.accentBorder }]}
-              resizeMode="contain"
-            />
-          </TouchableOpacity>
-          <Text style={[styles.brandTitle, { color: theme.textPrimary }]}>Shift</Text>
-          <Text style={[styles.tagline, { color: theme.accent }]}>Get unstuck in 120 seconds</Text>
-          <Text style={[styles.description, { color: theme.textSecondary }]}>
-            When starting feels overwhelming, thinking harder adds pressure. Take a calm breath and shrink one task into a 2-minute step.
+        {/* Calm Living Hero Illustration */}
+        <CalmHeroVisual
+          headline={stats.totalRescues > 0 ? 'Welcome back.' : 'Take one soft breath.'}
+          subline={
+            stats.totalRescues > 0
+              ? `${stats.totalRescues} friction${stats.totalRescues === 1 ? '' : 's'} broken so far. Start tiny, stop anytime.`
+              : 'You only need to begin one tiny step—stop anytime after.'
+          }
+        />
+
+        {/* Instant Input & Freeze Selector */}
+        <View style={[styles.actionCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+          <Text style={[styles.promptLabel, { color: theme.textPrimary }]}>
+            What are you avoiding right now?
           </Text>
+
+          <TextInput
+            style={[
+              styles.promptInput,
+              { backgroundColor: theme.bg, color: theme.textPrimary, borderColor: theme.border },
+            ]}
+            placeholder="e.g. reply to email, open tax bill, start report..."
+            placeholderTextColor={theme.textMuted}
+            value={promptInput}
+            onChangeText={setPromptInput}
+            multiline
+            numberOfLines={2}
+            accessibilityLabel="What are you avoiding"
+          />
+
+          {/* Quick-Trigger Chips */}
+          <View style={styles.chipsGrid}>
+            {quickChips.map((chip, idx) => (
+              <TouchableOpacity
+                key={idx}
+                style={[styles.chipPill, { backgroundColor: theme.surfaceSoft, borderColor: theme.border }]}
+                onPress={() => {
+                  setPromptInput(chip.prompt);
+                  launchRescue(chip.prompt, 'anchor');
+                }}
+              >
+                <Ionicons name={chip.icon} size={13} color={theme.accent} />
+                <Text style={[styles.chipText, { color: theme.textPrimary }]}>{chip.label}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          {/* Resistance / Freeze Level */}
+          <View style={styles.freezeRow}>
+            <Text style={[styles.freezeLabel, { color: theme.textMuted }]}>How heavy does it feel?</Text>
+            <View style={styles.freezePills}>
+              {FREEZE_LEVELS.map((lvl) => {
+                const active = freezeLevel === lvl.id;
+                return (
+                  <TouchableOpacity
+                    key={lvl.id}
+                    style={[
+                      styles.freezePill,
+                      { backgroundColor: theme.surfaceSoft, borderColor: theme.border },
+                      active && { backgroundColor: theme.accentSoft, borderColor: theme.accent },
+                    ]}
+                    onPress={() => {
+                      try {
+                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                      } catch {}
+                      setFreezeLevel(lvl.id);
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.freezePillText,
+                        { color: theme.textSecondary },
+                        active && { color: theme.accent, fontWeight: '700' },
+                      ]}
+                    >
+                      {lvl.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+
+          <TouchableOpacity
+            style={[styles.primaryCta, { backgroundColor: theme.accent, shadowColor: theme.accent }]}
+            onPress={() => launchRescue(promptInput, 'anchor')}
+            activeOpacity={0.88}
+            accessibilityLabel="Unstick me"
+          >
+            <Ionicons name="water-outline" size={20} color={theme.accentText} />
+            <Text style={[styles.primaryCtaText, { color: theme.accentText }]}>Unstick me</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.checklistLink}
+            onPress={() => launchRescue(promptInput, 'checklist')}
+          >
+            <Text style={[styles.checklistLinkText, { color: theme.accent }]}>
+              Or split into a 3-step checklist ➔
+            </Text>
+          </TouchableOpacity>
         </View>
 
-        {/* Rescue Wins Counter (Offline Progress Proof) */}
-        {stats.totalRescues > 0 ? (
-          <View>
-            <TouchableOpacity
-              style={[styles.statsCard, { backgroundColor: theme.surface, borderColor: theme.border }]}
-              onPress={() => setShowReportModal(true)}
-              activeOpacity={0.85}
-            >
-              <View style={styles.statCol}>
-                <Text style={[styles.statNumber, { color: theme.accent }]}>{stats.totalRescues}</Text>
-                <Text style={[styles.statLabel, { color: theme.textMuted }]}>Rescues</Text>
-              </View>
-              <View style={[styles.statDivider, { backgroundColor: theme.border }]} />
-              <View style={styles.statCol}>
-                <Text style={[styles.statNumber, { color: theme.accent }]}>{getWinsThisWeek(stats)}</Text>
-                <Text style={[styles.statLabel, { color: theme.textMuted }]}>This week</Text>
-              </View>
-              <View style={[styles.statDivider, { backgroundColor: theme.border }]} />
-              <View style={styles.statCol}>
-                <Text style={[styles.statNumber, { color: theme.accent }]}>{stats.minutesBroken}m</Text>
-                <Text style={[styles.statLabel, { color: theme.textMuted }]}>Focus mins</Text>
-              </View>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.reportPillBtn}
-              onPress={() => setShowReportModal(true)}
-            >
-              <View style={styles.pillRow}>
-                <Ionicons name="bar-chart-outline" size={14} color={theme.accent} />
-                <Text style={[styles.reportPillText, { color: theme.accent }]}>View weekly friction report ➔</Text>
-              </View>
-            </TouchableOpacity>
-
-            {stats.recentSteps && stats.recentSteps.length > 0 && (
-              <View style={[styles.recentWinsCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-                <Text style={[styles.recentWinsTitle, { color: theme.textMuted }]}>Recent unblocked steps</Text>
-                {stats.recentSteps.slice(0, 3).map((item, idx) => (
-                  <View key={idx} style={styles.recentWinRow}>
-                    {item.proofUri ? (
-                      <Image source={{ uri: item.proofUri }} style={[styles.recentWinThumb, { borderColor: theme.accentBorder }]} />
-                    ) : null}
-                    <Text style={[styles.recentWinItem, { color: theme.textSecondary }]} numberOfLines={1}>
-                      ✓ {item.step}
-                    </Text>
-                  </View>
-                ))}
-              </View>
-            )}
-          </View>
-        ) : (
-          <View style={[styles.statsCardEmpty, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-            <Text style={[styles.statsCardEmptyText, { color: theme.textSecondary }]}>
-              {subState?.frictionProfile
-                ? `Calibrated for ${subState.frictionProfile.split(' (')[0].toLowerCase()}. Tap below to begin.`
-                : 'Ready for your first gentle reset. Tap below.'}
-            </Text>
-          </View>
-        )}
-
-        {/* Brain Offload (Max 3 Slots, Zero Due Dates) */}
+        {/* Brain Offload Queue (Max 3 Slots, Zero Guilt) */}
         <View style={styles.offloadSection}>
           <View style={styles.offloadHeader}>
             <View style={styles.pillRow}>
               <Ionicons name="layers-outline" size={14} color={theme.textSecondary} />
               <Text style={[styles.offloadTitle, { color: theme.textSecondary }]}>
-                Brain offload ({stuckQueue.length}/{MAX_STUCK_SLOTS})
+                Parked for later ({stuckQueue.length}/{MAX_STUCK_SLOTS})
               </Text>
             </View>
             {stuckQueue.length < MAX_STUCK_SLOTS && (
               <TouchableOpacity style={styles.offloadAddBtn} onPress={() => setShowOffloadModal(true)}>
-                <Text style={[styles.offloadAddLink, { color: theme.accent }]}>+ Park a task</Text>
+                <Text style={[styles.offloadAddLink, { color: theme.accent }]}>+ Park task</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -314,7 +405,7 @@ export default function HomeScreen() {
               onPress={() => setShowOffloadModal(true)}
             >
               <Text style={[styles.offloadEmptyText, { color: theme.textMuted }]}>
-                Park up to 3 looming tasks here — Shift remembers where you left off.
+                Park up to 3 looming tasks here—Shift remembers where you stopped.
               </Text>
             </TouchableOpacity>
           ) : (
@@ -330,7 +421,7 @@ export default function HomeScreen() {
                     </Text>
                     <Text style={[styles.offloadItemSub, { color: theme.accent }]} numberOfLines={1}>
                       {task.lastStep
-                        ? `Last step: "${task.lastStep}" • Tap to resume ➔`
+                        ? `Resume after: "${task.lastStep}" ➔`
                         : 'Tap to begin ➔'}
                     </Text>
                   </TouchableOpacity>
@@ -339,7 +430,7 @@ export default function HomeScreen() {
                     onPress={() => handleResolveOffload(task.id)}
                     accessibilityLabel="Mark parked task done"
                   >
-                    <Text style={[styles.offloadDoneText, { color: theme.accent }]}>✓</Text>
+                    <Ionicons name="checkmark" size={16} color={theme.accent} />
                   </TouchableOpacity>
                 </View>
               ))}
@@ -347,149 +438,111 @@ export default function HomeScreen() {
           )}
         </View>
 
-        {/* Primary Call-to-Action (Single Dominant Focus, >= 48px target) */}
-        <View style={styles.actionSection}>
-          <TouchableOpacity
-            style={[styles.mainButton, { backgroundColor: theme.accent, shadowColor: theme.accent }]}
-            onPress={() => handleStartRescue('anchor')}
-            activeOpacity={0.88}
-            accessibilityLabel="Calm and Unstick. Start 120-second rescue"
-          >
-            <View style={styles.mainButtonTitleRow}>
-              <Ionicons name="water-outline" size={22} color={theme.accentText} />
-              <Text style={[styles.mainButtonText, { color: theme.accentText }]}>Calm + Unstick</Text>
-            </View>
-            <Text style={[styles.mainButtonSubtext, { color: theme.accentText, opacity: 0.85 }]}>
-              Gentle breath + 1 tiny step + focus sound
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.quickStepsLinkBtn}
-            onPress={() => handleStartRescue('checklist')}
-            activeOpacity={0.8}
-            accessibilityLabel="Instant Micro-Steps checklist"
-          >
-            <View style={styles.pillRow}>
-              <Ionicons name="flash-outline" size={14} color={theme.accent} />
-              <Text style={[styles.quickStepsLinkText, { color: theme.accent }]}>
-                Or skip breathing → 3-step checklist
-              </Text>
-            </View>
-          </TouchableOpacity>
-        </View>
-
-        {/* Gentle Daily Re-Entry Ping & Pinned Shade Shortcut */}
-        <View style={[styles.reminderCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-          <View style={styles.reminderLeft}>
-            <View style={styles.pillRow}>
-              <Ionicons name="notifications-outline" size={15} color={theme.textPrimary} />
-              <Text style={[styles.reminderTitle, { color: theme.textPrimary }]}>Daily unblock ping</Text>
-            </View>
-            <TouchableOpacity onPress={handleCycleReminderTime}>
-              <Text style={[styles.reminderSub, { color: theme.textMuted }]}>
-                {reminder.enabled
-                  ? `Gentle check-in at ${REMINDER_PRESET_LABELS[reminder.preset].label} (tap to change)`
-                  : `Off • Tap time (${REMINDER_PRESET_LABELS[reminder.preset].label}) or toggle on`}
-              </Text>
-            </TouchableOpacity>
-          </View>
-          <Switch
-            value={reminder.enabled}
-            onValueChange={handleToggleReminder}
-            trackColor={{ false: theme.border, true: theme.accentBorder }}
-            thumbColor={reminder.enabled ? theme.accent : theme.textMuted}
-          />
-        </View>
-
-        <View style={[styles.reminderCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-          <View style={styles.reminderLeft}>
-            <View style={styles.pillRow}>
-              <Ionicons name="bookmark-outline" size={15} color={theme.textPrimary} />
-              <Text style={[styles.reminderTitle, { color: theme.textPrimary }]}>Pinned shade shortcut</Text>
-            </View>
-            <Text style={[styles.reminderSub, { color: theme.textMuted }]}>
-              Keep "Frozen? Tap to reset" in your notification shade
-            </Text>
-          </View>
-          <Switch
-            value={pinnedEnabled}
-            onValueChange={async (val) => {
-              const res = await setPinnedPanicNotification(val);
-              setPinnedEnabled(res);
-            }}
-            trackColor={{ false: theme.border, true: theme.accentBorder }}
-            thumbColor={pinnedEnabled ? theme.accent : theme.textMuted}
-          />
-        </View>
-
-        {/* Retake Diagnostic Link */}
-        <TouchableOpacity
-          style={styles.retakeQuizBtn}
-          onPress={() => navigation.navigate('OnboardingQuiz')}
-        >
-          <View style={styles.pillRow}>
-            <Ionicons name="options-outline" size={14} color={theme.textMuted} />
-            <Text style={[styles.retakeQuizText, { color: theme.textMuted }]}>Tune profile / retake quiz</Text>
-          </View>
-        </TouchableOpacity>
-
-        {/* Upgrade Callout (if on free tier) */}
-        {!subState?.isPro && (
-          <TouchableOpacity
-            style={[styles.upgradeCallout, { backgroundColor: theme.surface, borderColor: theme.accentBorder }]}
-            onPress={() => navigation.navigate('Paywall')}
-          >
-            <View style={styles.pillRow}>
-              <Ionicons name="star-outline" size={14} color={theme.accent} />
-              <Text style={[styles.upgradeCalloutText, { color: theme.accent }]}>
-                Unlock unlimited rescues & focus audio ➔
-              </Text>
-            </View>
-          </TouchableOpacity>
-        )}
-
-        {/* Bottom Compliance & Safety Footer */}
-        <View style={styles.footer}>
-          <Text style={[styles.complianceText, { color: theme.textMuted }]}>
-            Wellness & focus support tool — not a medical device or clinical treatment.
-          </Text>
-          <TouchableOpacity style={styles.helplineBtnFooter} onPress={() => setShowCrisisModal(true)}>
-            <Text style={[styles.helplineLink, { color: theme.secondaryAccent }]}>
-              In severe emotional distress? Connect with free 24/7 helplines ➔
-            </Text>
-          </TouchableOpacity>
-        </View>
+        <Text style={[styles.complianceText, { color: theme.textMuted }]}>
+          Wellness & focus support tool — not a medical device.
+        </Text>
       </ScrollView>
 
       {/* Verified Government & Global Crisis Modal */}
       <CrisisSupportModal
         visible={showCrisisModal}
+        isTriggeredByGuard={isCrisisTriggered}
         onClose={() => setShowCrisisModal(false)}
       />
+
+      {/* Settings & Preferences Modal */}
+      <Modal visible={showSettingsModal} transparent animationType="fade">
+        <View style={[styles.modalOverlay, { backgroundColor: theme.overlay }]}>
+          <View style={[styles.modalBox, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+            <Text style={[styles.modalTitle, { color: theme.textPrimary }]}>Preferences</Text>
+            <Text style={[styles.modalDesc, { color: theme.textSecondary }]}>
+              Gentle re-entry reminders and profile tuning.
+            </Text>
+
+            <View style={[styles.settingRow, { borderColor: theme.border }]}>
+              <View style={styles.settingTextCol}>
+                <Text style={[styles.settingTitle, { color: theme.textPrimary }]}>Daily unblock ping</Text>
+                <TouchableOpacity onPress={handleCycleReminderTime}>
+                  <Text style={[styles.settingSub, { color: theme.textMuted }]}>
+                    {reminder.enabled
+                      ? `${REMINDER_PRESET_LABELS[reminder.preset].label} (tap to change)`
+                      : `Off • ${REMINDER_PRESET_LABELS[reminder.preset].label}`}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+              <Switch
+                value={reminder.enabled}
+                onValueChange={handleToggleReminder}
+                trackColor={{ false: theme.border, true: theme.accentBorder }}
+                thumbColor={reminder.enabled ? theme.accent : theme.textMuted}
+              />
+            </View>
+
+            <View style={[styles.settingRow, { borderColor: theme.border }]}>
+              <View style={styles.settingTextCol}>
+                <Text style={[styles.settingTitle, { color: theme.textPrimary }]}>Pinned shade shortcut</Text>
+                <Text style={[styles.settingSub, { color: theme.textMuted }]}>
+                  Keep "Frozen? Tap to reset" in notification shade
+                </Text>
+              </View>
+              <Switch
+                value={pinnedEnabled}
+                onValueChange={async (val) => {
+                  const res = await setPinnedPanicNotification(val);
+                  setPinnedEnabled(res);
+                }}
+                trackColor={{ false: theme.border, true: theme.accentBorder }}
+                thumbColor={pinnedEnabled ? theme.accent : theme.textMuted}
+              />
+            </View>
+
+            <TouchableOpacity
+              style={[styles.tuneBtn, { backgroundColor: theme.surfaceSoft, borderColor: theme.border }]}
+              onPress={() => {
+                setShowSettingsModal(false);
+                navigation.navigate('OnboardingQuiz');
+              }}
+            >
+              <Ionicons name="sparkles-outline" size={15} color={theme.accent} />
+              <Text style={[styles.tuneBtnText, { color: theme.textPrimary }]}>Tune profile / retake quiz</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.modalSaveBtn, { backgroundColor: theme.accent, flex: 0, marginTop: 14 }]}
+              onPress={() => setShowSettingsModal(false)}
+            >
+              <Text style={[styles.modalSaveBtnText, { color: theme.accentText }]}>Done</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
 
       {/* Weekly Friction Report Modal */}
       <Modal visible={showReportModal} transparent animationType="fade">
         <View style={[styles.modalOverlay, { backgroundColor: theme.overlay }]}>
           <View style={[styles.modalBox, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-            <Text style={[styles.modalTitle, { color: theme.textPrimary }]}>Weekly friction report</Text>
+            <Text style={[styles.modalTitle, { color: theme.textPrimary }]}>Momentum report</Text>
             <Text style={[styles.modalDesc, { color: theme.textSecondary }]}>
-              Your local patterns over the last 7 days — proof of momentum without guilt.
+              Your local progress—proof of movement without guilt.
             </Text>
 
             <View style={[styles.reportRow, { borderBottomColor: theme.border }]}>
-              <Text style={[styles.reportLabel, { color: theme.textSecondary }]}>Rescues this week</Text>
+              <Text style={[styles.reportLabel, { color: theme.textSecondary }]}>Total rescues</Text>
+              <Text style={[styles.reportValue, { color: theme.accent }]}>{stats.totalRescues}</Text>
+            </View>
+            <View style={[styles.reportRow, { borderBottomColor: theme.border }]}>
+              <Text style={[styles.reportLabel, { color: theme.textSecondary }]}>Wins this week</Text>
+              <Text style={[styles.reportValue, { color: theme.textPrimary }]}>{getWinsThisWeek(stats)}</Text>
+            </View>
+            <View style={[styles.reportRow, { borderBottomColor: theme.border }]}>
+              <Text style={[styles.reportLabel, { color: theme.textSecondary }]}>Rescues resolved</Text>
               <Text style={[styles.reportValue, { color: theme.textPrimary }]}>
-                {weeklyReport?.resolvedThisWeek ?? 0} / {weeklyReport?.totalThisWeek ?? 0} unstuck
+                {weeklyReport?.resolvedThisWeek ?? 0} / {weeklyReport?.totalThisWeek ?? 0}
               </Text>
             </View>
             <View style={[styles.reportRow, { borderBottomColor: theme.border }]}>
-              <Text style={[styles.reportLabel, { color: theme.textSecondary }]}>Danger zone window</Text>
+              <Text style={[styles.reportLabel, { color: theme.textSecondary }]}>Peak friction time</Text>
               <Text style={[styles.reportValue, { color: theme.textPrimary }]}>{weeklyReport?.dangerZoneWindow ?? '—'}</Text>
-            </View>
-            <View style={[styles.reportRow, { borderBottomColor: theme.border }]}>
-              <Text style={[styles.reportLabel, { color: theme.textSecondary }]}>Fastest unblocker</Text>
-              <Text style={[styles.reportValue, { color: theme.textPrimary }]}>{weeklyReport?.topUnblocker ?? '—'}</Text>
             </View>
             <View style={[styles.reportRow, { borderBottomWidth: 0 }]}>
               <Text style={[styles.reportLabel, { color: theme.textSecondary }]}>Top friction area</Text>
@@ -513,10 +566,6 @@ export default function HomeScreen() {
             <Text style={[styles.modalTitle, { color: theme.textPrimary }]}>Funnel analytics debug</Text>
             <Text style={[styles.modalDesc, { color: theme.textSecondary }]}>
               Started: {debugCounts?.rescue_started ?? 0} • Completed: {debugCounts?.anchor_completed ?? 0} • Abandoned: {debugCounts?.rescue_abandoned ?? 0}
-              {'\n'}Completion Rate:{' '}
-              {debugCounts && debugCounts.rescue_started > 0
-                ? `${Math.round((debugCounts.anchor_completed / debugCounts.rescue_started) * 100)}%`
-                : '0%'}
             </Text>
 
             <ScrollView style={{ maxHeight: 280 }} showsVerticalScrollIndicator>
@@ -527,7 +576,6 @@ export default function HomeScreen() {
                 </View>
               ))}
 
-              <Text style={[styles.recentWinsTitle, { color: theme.textMuted, marginTop: 12 }]}>Recent events</Text>
               {debugRecent.map((ev, i) => (
                 <Text key={i} style={[styles.debugEventLine, { color: theme.textMuted }]} numberOfLines={1}>
                   {new Date(ev.timestamp).toLocaleTimeString()} • {ev.name} ({ev.sessionId.slice(-4)})
@@ -564,7 +612,7 @@ export default function HomeScreen() {
           <View style={[styles.modalBox, { backgroundColor: theme.surface, borderColor: theme.border }]}>
             <Text style={[styles.modalTitle, { color: theme.textPrimary }]}>Park a stuck task</Text>
             <Text style={[styles.modalDesc, { color: theme.textSecondary }]}>
-              No deadlines, no guilt. Shift will remember your progress until it is done.
+              No deadlines, no guilt. Shift will remember where you left off.
             </Text>
             <TextInput
               style={[styles.modalInput, { backgroundColor: theme.bg, color: theme.textPrimary, borderColor: theme.border }]}
@@ -598,262 +646,141 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#08090C',
   },
   scrollContainer: {
     flexGrow: 1,
-    paddingHorizontal: 24,
-    justifyContent: 'space-between',
-    paddingVertical: 16,
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: 28,
   },
   headerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingTop: 8,
-    marginBottom: 20,
+    marginBottom: 14,
+  },
+  brandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  logoSmall: {
+    width: 30,
+    height: 30,
+    borderRadius: 9,
+    borderWidth: 1,
+  },
+  brandText: {
+    fontSize: 18,
+    fontWeight: '700',
+    letterSpacing: -0.3,
   },
   headerRightGroup: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
-  themeToggleBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    borderWidth: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  offloadAddBtn: {
-    minHeight: 40,
-    justifyContent: 'center',
-    paddingHorizontal: 6,
-  },
-  helplineBtnFooter: {
-    minHeight: 48,
-    justifyContent: 'center',
-    paddingHorizontal: 8,
-  },
-  pillRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  mainButtonTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  proPill: {
-    backgroundColor: 'rgba(45, 212, 191, 0.15)',
-    paddingVertical: 5,
-    paddingHorizontal: 12,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#2DD4BF',
-  },
-  proPillText: {
-    color: '#2DD4BF',
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.8,
-  },
-  freePill: {
-    backgroundColor: '#171E2D',
-    paddingVertical: 5,
-    paddingHorizontal: 12,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#2A354A',
-  },
-  freePillText: {
-    color: '#94A3B8',
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  crisisHelpPill: {
-    backgroundColor: 'rgba(99, 102, 241, 0.12)',
-    paddingVertical: 5,
-    paddingHorizontal: 12,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(99, 102, 241, 0.3)',
-  },
-  crisisHelpPillText: {
-    color: '#A5B4FC',
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  heroSection: {
-    alignItems: 'center',
-    paddingHorizontal: 10,
-    marginBottom: 16,
-  },
-  logoImage: {
-    width: 86,
-    height: 86,
-    borderRadius: 22,
-    marginBottom: 14,
-    borderWidth: 1,
-    borderColor: 'rgba(45, 212, 191, 0.25)',
-  },
-  brandTitle: {
-    color: '#F9FAFB',
-    fontFamily: 'Lexend_700Bold',
-    fontSize: 32,
-    fontWeight: '800',
-    letterSpacing: 2,
-    marginBottom: 4,
-  },
-  tagline: {
-    color: '#2DD4BF',
-    fontFamily: 'Lexend_400Regular',
-    fontSize: 15,
-    fontWeight: '600',
-    marginBottom: 10,
-    letterSpacing: 0.4,
-  },
-  description: {
-    color: '#9CA3AF',
-    fontSize: 13,
-    textAlign: 'center',
-    lineHeight: 20,
-    maxWidth: 320,
-  },
-  statsCard: {
-    flexDirection: 'row',
-    backgroundColor: '#121622',
-    borderRadius: 14,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    borderWidth: 1,
-    borderColor: '#212A3D',
-    marginBottom: 16,
-    alignItems: 'center',
-    justifyContent: 'space-around',
-  },
-  statsCardEmpty: {
-    backgroundColor: '#10141E',
-    borderRadius: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderWidth: 1,
-    borderColor: '#1C2333',
-    marginBottom: 16,
-    alignItems: 'center',
-  },
-  statsCardEmptyText: {
-    color: '#64748B',
-    fontSize: 12,
-    textAlign: 'center',
-  },
-  recentWinsCard: {
-    backgroundColor: '#0F131D',
-    borderRadius: 12,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderWidth: 1,
-    borderColor: '#1E2536',
-    marginBottom: 14,
-  },
-  recentWinsTitle: {
-    color: '#64748B',
-    fontSize: 9,
-    fontWeight: '800',
-    letterSpacing: 1,
-    marginBottom: 6,
-  },
-  recentWinRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 5,
-  },
-  recentWinThumb: {
-    width: 26,
-    height: 26,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: 'rgba(45, 212, 191, 0.35)',
-  },
-  recentWinItem: {
-    color: '#CBD5E1',
-    fontSize: 12,
-    flex: 1,
-  },
-  statCol: {
-    alignItems: 'center',
-  },
-  statNumber: {
-    color: '#2DD4BF',
-    fontSize: 22,
-    fontWeight: '800',
-  },
-  statLabel: {
-    color: '#64748B',
-    fontSize: 9,
-    fontWeight: '800',
-    letterSpacing: 1,
-    marginTop: 2,
-  },
-  statDivider: {
-    width: 1,
-    height: 30,
-    backgroundColor: '#263145',
-  },
-  actionSection: {
-    alignItems: 'center',
-    marginVertical: 12,
-  },
-  mainButton: {
-    backgroundColor: '#2DD4BF',
-    width: '100%',
-    minHeight: 68,
-    paddingVertical: 18,
+  iconBtn: {
+    width: 36,
+    height: 36,
     borderRadius: 18,
-    alignItems: 'center',
+    borderWidth: 1,
     justifyContent: 'center',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.18,
+    alignItems: 'center',
+  },
+  actionCard: {
+    width: '100%',
+    borderRadius: 22,
+    borderWidth: 1,
+    padding: 16,
+    marginBottom: 18,
+  },
+  promptLabel: {
+    fontSize: 17,
+    fontWeight: '700',
+    marginBottom: 10,
+    letterSpacing: -0.2,
+  },
+  promptInput: {
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 15,
+    minHeight: 68,
+    textAlignVertical: 'top',
+    marginBottom: 12,
+  },
+  chipsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 14,
+  },
+  chipPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 8,
+    paddingHorizontal: 11,
+    borderRadius: 18,
+    borderWidth: 1,
+  },
+  chipText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  freezeRow: {
+    marginBottom: 14,
+  },
+  freezeLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    marginBottom: 8,
+  },
+  freezePills: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  freezePill: {
+    flex: 1,
+    paddingVertical: 9,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+  },
+  freezePillText: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  primaryCta: {
+    height: 52,
+    borderRadius: 16,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 8,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.22,
     shadowRadius: 12,
     elevation: 4,
   },
-  pulseIndicator: {
-    position: 'absolute',
-    top: 10,
-    right: 14,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#08090C',
-    opacity: 0.4,
-  },
-  mainButtonText: {
-    color: '#08090C',
-    fontSize: 22,
-    fontWeight: '800',
-    letterSpacing: 1.5,
-  },
-  mainButtonSubtext: {
-    color: 'rgba(8, 9, 12, 0.75)',
-    fontSize: 12,
-    fontWeight: '600',
-    marginTop: 4,
-  },
-  quickStepsLinkBtn: {
-    marginTop: 12,
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-  },
-  quickStepsLinkText: {
-    color: '#2DD4BF',
-    fontSize: 13,
+  primaryCtaText: {
+    fontSize: 16,
     fontWeight: '700',
   },
+  checklistLink: {
+    alignItems: 'center',
+    paddingTop: 12,
+    paddingBottom: 2,
+  },
+  checklistLinkText: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
   offloadSection: {
-    marginBottom: 10,
+    width: '100%',
+    marginBottom: 16,
   },
   offloadHeader: {
     flexDirection: 'row',
@@ -861,30 +788,32 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 8,
   },
+  pillRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   offloadTitle: {
-    color: '#94A3B8',
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 1,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  offloadAddBtn: {
+    minHeight: 36,
+    justifyContent: 'center',
+    paddingHorizontal: 6,
   },
   offloadAddLink: {
-    color: '#2DD4BF',
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '700',
   },
   offloadEmptyCard: {
-    backgroundColor: '#10141E',
-    borderRadius: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
+    borderRadius: 16,
     borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: '#242E42',
+    padding: 14,
   },
   offloadEmptyText: {
-    color: '#64748B',
-    fontSize: 12,
-    textAlign: 'center',
+    fontSize: 13,
+    lineHeight: 18,
   },
   offloadList: {
     gap: 8,
@@ -892,208 +821,141 @@ const styles = StyleSheet.create({
   offloadItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#111624',
-    borderRadius: 12,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#212A3D',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    gap: 10,
   },
   offloadItemMain: {
     flex: 1,
-    paddingRight: 10,
   },
   offloadItemTitle: {
-    color: '#F1F5F9',
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '600',
+    marginBottom: 2,
   },
   offloadItemSub: {
-    color: '#2DD4BF',
-    fontSize: 11,
-    marginTop: 2,
+    fontSize: 12,
+    fontWeight: '600',
   },
   offloadDoneBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: 'rgba(45, 212, 191, 0.12)',
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     borderWidth: 1,
-    borderColor: 'rgba(45, 212, 191, 0.35)',
     justifyContent: 'center',
     alignItems: 'center',
   },
-  offloadDoneText: {
-    color: '#2DD4BF',
-    fontSize: 14,
-    fontWeight: '800',
+  complianceText: {
+    fontSize: 11.5,
+    textAlign: 'center',
+    marginTop: 6,
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.8)',
     justifyContent: 'center',
-    paddingHorizontal: 24,
+    alignItems: 'center',
+    paddingHorizontal: 20,
   },
   modalBox: {
-    backgroundColor: '#111522',
-    borderRadius: 16,
-    padding: 22,
+    width: '100%',
+    borderRadius: 22,
     borderWidth: 1,
-    borderColor: '#262F42',
+    padding: 20,
   },
   modalTitle: {
-    color: '#F9FAFB',
     fontSize: 18,
     fontWeight: '700',
     marginBottom: 6,
   },
   modalDesc: {
-    color: '#9CA3AF',
     fontSize: 13,
     lineHeight: 18,
     marginBottom: 14,
   },
   modalInput: {
-    backgroundColor: '#181E2E',
-    color: '#F9FAFB',
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderRadius: 8,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#2A354A',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
     marginBottom: 14,
   },
   modalActions: {
     flexDirection: 'row',
-    gap: 12,
+    gap: 10,
   },
   modalSaveBtn: {
     flex: 1,
-    backgroundColor: '#2DD4BF',
-    paddingVertical: 12,
-    borderRadius: 8,
+    height: 44,
+    borderRadius: 12,
+    justifyContent: 'center',
     alignItems: 'center',
   },
   modalSaveBtnText: {
-    color: '#08090C',
-    fontWeight: '700',
     fontSize: 14,
+    fontWeight: '700',
   },
   modalCancelBtn: {
     flex: 1,
-    backgroundColor: '#1E2536',
-    paddingVertical: 12,
-    borderRadius: 8,
+    height: 44,
+    borderRadius: 12,
+    justifyContent: 'center',
     alignItems: 'center',
   },
   modalCancelBtnText: {
-    color: '#94A3B8',
-    fontWeight: '600',
     fontSize: 14,
+    fontWeight: '600',
   },
-  reportPillBtn: {
-    alignSelf: 'center',
-    marginTop: -8,
-    marginBottom: 12,
-    paddingVertical: 4,
-    paddingHorizontal: 10,
+  settingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    gap: 12,
   },
-  reportPillText: {
-    color: '#2DD4BF',
+  settingTextCol: {
+    flex: 1,
+  },
+  settingTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    marginBottom: 2,
+  },
+  settingSub: {
     fontSize: 12,
-    fontWeight: '700',
+  },
+  tuneBtn: {
+    marginTop: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 11,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  tuneBtnText: {
+    fontSize: 13.5,
+    fontWeight: '600',
   },
   reportRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#1E2536',
   },
   reportLabel: {
-    color: '#94A3B8',
-    fontSize: 12,
-    fontWeight: '600',
+    fontSize: 13.5,
   },
   reportValue: {
-    color: '#F9FAFB',
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '700',
   },
   debugEventLine: {
-    color: '#94A3B8',
     fontSize: 11,
-    marginBottom: 4,
-  },
-  retakeQuizBtn: {
-    alignSelf: 'center',
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    marginBottom: 8,
-  },
-  retakeQuizText: {
-    color: '#64748B',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  reminderCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#10141E',
-    borderWidth: 1,
-    borderColor: '#1E2536',
-    borderRadius: 12,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    marginBottom: 10,
-  },
-  reminderLeft: {
-    flex: 1,
-    paddingRight: 10,
-  },
-  reminderTitle: {
-    color: '#E2E8F0',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  reminderSub: {
-    color: '#64748B',
-    fontSize: 11,
-    marginTop: 2,
-  },
-  upgradeCallout: {
-    backgroundColor: '#121724',
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: 'rgba(45, 212, 191, 0.2)',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  upgradeCalloutText: {
-    color: '#2DD4BF',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  footer: {
-    alignItems: 'center',
-    paddingTop: 8,
-  },
-  complianceText: {
-    color: '#4B5563',
-    fontSize: 11,
-    textAlign: 'center',
-    lineHeight: 16,
-    marginBottom: 6,
-    maxWidth: 320,
-  },
-  helplineLink: {
-    color: '#818CF8',
-    fontSize: 12,
-    fontWeight: '600',
-    textAlign: 'center',
+    marginTop: 4,
   },
 });
