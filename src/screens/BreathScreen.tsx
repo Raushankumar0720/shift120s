@@ -3,10 +3,12 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Dimensions, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import { Ionicons } from '@expo/vector-icons';
 import Animated, {
   Easing,
   useAnimatedStyle,
   useSharedValue,
+  withSequence,
   withTiming,
 } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
@@ -64,6 +66,7 @@ export default function BreathScreen() {
   const scale = useSharedValue(0.48);
   const haloScale = useSharedValue(0.65);
   const haloOpacity = useSharedValue(0.25);
+  const textOpacity = useSharedValue(1);
 
   const breathDoneRef = useRef(false);
   const navigatedRef = useRef(false);
@@ -170,6 +173,12 @@ export default function BreathScreen() {
 
     // 1800ms: Sharp top-up inhale
     schedule(() => {
+      if (!reduceMotion) {
+        textOpacity.value = withSequence(
+          withTiming(0.2, { duration: 110 }),
+          withTiming(1, { duration: 240 })
+        );
+      }
       setPhaseText('One quick top-up sip of air');
       safeHaptic('medium');
       if (!reduceMotion) {
@@ -181,6 +190,12 @@ export default function BreathScreen() {
 
     // 2650ms: Long soft exhale
     schedule(() => {
+      if (!reduceMotion) {
+        textOpacity.value = withSequence(
+          withTiming(0.2, { duration: 120 }),
+          withTiming(1, { duration: 260 })
+        );
+      }
       setPhaseText('Slow, soft exhale…');
       setSubText(breathCopy.exhale);
       safeHaptic('light');
@@ -221,18 +236,24 @@ export default function BreathScreen() {
     opacity: haloOpacity.value,
   }));
 
+  const textFadeStyle = useAnimatedStyle(() => ({
+    opacity: textOpacity.value,
+  }));
+
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.bg }]}>
       <StatusBar style={theme.statusBar} />
       <View style={styles.container}>
         <View style={styles.header}>
-          <TouchableOpacity
-            style={styles.backBtn}
-            onPress={() => navigation.navigate('Home')}
-            accessibilityLabel="Back to home"
-          >
-            <Text style={[styles.backBtnText, { color: theme.textMuted }]}>← Back</Text>
-          </TouchableOpacity>
+          <View style={styles.topNavRow}>
+            <TouchableOpacity
+              style={[styles.backIconBtn, { backgroundColor: theme.surfaceSoft, borderColor: theme.border }]}
+              onPress={() => navigation.navigate('Home')}
+              accessibilityLabel="Back to home"
+            >
+              <Ionicons name="chevron-back" size={18} color={theme.textSecondary} />
+            </TouchableOpacity>
+          </View>
           <Text style={[styles.badge, { color: theme.accent }]}>5-SECOND BREATH BRIDGE</Text>
           {promptText ? (
             <Text style={[styles.taskPreview, { color: theme.textSecondary }]} numberOfLines={1}>
@@ -258,8 +279,10 @@ export default function BreathScreen() {
               ]}
             />
           </View>
-          <Text style={[styles.phaseText, { color: theme.textPrimary }]}>{phaseText}</Text>
-          <Text style={[styles.subText, { color: theme.textMuted }]}>{subText}</Text>
+          <Animated.View style={[styles.textStage, textFadeStyle]}>
+            <Text style={[styles.phaseText, { color: theme.textPrimary }]}>{phaseText}</Text>
+            <Text style={[styles.subText, { color: theme.textMuted }]}>{subText}</Text>
+          </Animated.View>
         </View>
 
         <View style={styles.footer}>
@@ -288,19 +311,21 @@ const styles = StyleSheet.create({
   },
   header: {
     alignItems: 'center',
-    paddingTop: 12,
-    position: 'relative',
+    paddingTop: 4,
   },
-  backBtn: {
-    position: 'absolute',
-    left: 0,
-    top: 8,
-    paddingVertical: 6,
-    paddingHorizontal: 8,
+  topNavRow: {
+    width: '100%',
+    flexDirection: 'row',
+    justifyContent: 'flex-start',
+    marginBottom: 8,
   },
-  backBtnText: {
-    fontSize: 13.5,
-    fontWeight: '600',
+  backIconBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   badge: {
     fontSize: 11,
@@ -341,6 +366,13 @@ const styles = StyleSheet.create({
     shadowRadius: 20,
     elevation: 6,
   },
+  textStage: {
+    minHeight: 80,
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+    paddingHorizontal: 12,
+  },
   phaseText: {
     fontSize: 20,
     fontWeight: '700',
@@ -350,6 +382,7 @@ const styles = StyleSheet.create({
   subText: {
     fontSize: 13.5,
     textAlign: 'center',
+    lineHeight: 19,
   },
   footer: {
     alignItems: 'center',
