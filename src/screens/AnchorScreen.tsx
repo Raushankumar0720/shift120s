@@ -732,17 +732,26 @@ export default function AnchorScreen() {
         </ScrollView>
       ) : (
         <ScrollView contentContainerStyle={styles.executionCard} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-          <View style={[styles.stepBadge, { backgroundColor: theme.accentSoft, borderColor: theme.accentBorder }]}>
-            <Text style={[styles.stepBadgeText, { color: theme.accent }]}>
-              Step {chainCount + 1} •{' '}
-              {stepSource === 'gemini' || stepSource === 'proxy'
-                ? 'Focused micro-step'
-                : 'Gentle first step'}
-            </Text>
+          {/* Top & Center Zone: Calm Single-Step Focus */}
+          <View style={styles.stepFocusZone}>
+            <View style={[styles.stepBadge, { backgroundColor: theme.accentSoft, borderColor: theme.accentBorder }]}>
+              <Text style={[styles.stepBadgeText, { color: theme.accent }]}>
+                Step {chainCount + 1} •{' '}
+                {stepSource === 'gemini' || stepSource === 'proxy'
+                  ? 'Focused micro-step'
+                  : 'Gentle first step'}
+              </Text>
+            </View>
+
+            <View style={[styles.stepHeroCard, { backgroundColor: theme.surface, borderColor: theme.accentBorder }]}>
+              <Text style={[styles.step, { color: theme.textPrimary }]}>{step}</Text>
+              <Text style={[styles.stepPermissionHint, { color: theme.textMuted }]}>
+                Just this one movement — stop anytime after.
+              </Text>
+            </View>
           </View>
 
-          <Text style={[styles.step, { color: theme.textPrimary }]}>{step}</Text>
-
+          {/* Bottom Zone: Quiet Timer & Thumb-Friendly Actions */}
           <AudioAnchor
             onFinish={() => {
               if (flowMinutes) {
@@ -952,16 +961,39 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   executionCard: {
+    flexGrow: 1,
     width: '100%',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingTop: 10,
-    paddingBottom: 32,
+    paddingTop: 8,
+    paddingBottom: 20,
+  },
+  stepFocusZone: {
+    flex: 1,
+    width: '100%',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 16,
+  },
+  stepHeroCard: {
+    width: '100%',
+    borderRadius: 24,
+    borderWidth: 1,
+    paddingHorizontal: 22,
+    paddingVertical: 28,
+    alignItems: 'center',
+  },
+  stepPermissionHint: {
+    fontSize: 12.5,
+    textAlign: 'center',
+    marginTop: 14,
   },
   celebrationCard: {
-    flex: 1,
+    flexGrow: 1,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 10,
+    paddingVertical: 20,
   },
   celebrationEmoji: {
     fontSize: 44,
@@ -1236,8 +1268,8 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     textAlign: 'center',
     lineHeight: 31,
-    marginBottom: 24,
-    paddingHorizontal: 12,
+    marginBottom: 0,
+    paddingHorizontal: 6,
   },
   modalOverlay: {
     flex: 1,
