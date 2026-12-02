@@ -448,11 +448,12 @@ export default function HomeScreen() {
 
           {stuckQueue.length === 0 ? (
             <TouchableOpacity
-              style={[styles.offloadEmptyCard, { backgroundColor: theme.surface, borderColor: theme.border }]}
+              style={[styles.offloadEmptyPill, { borderColor: theme.border }]}
               onPress={() => setShowOffloadModal(true)}
             >
+              <Ionicons name="add-circle-outline" size={14} color={theme.accent} />
               <Text style={[styles.offloadEmptyText, { color: theme.textMuted }]}>
-                Park up to 3 looming tasks here—Shift remembers where you stopped.
+                Park a looming task for later (no due dates)
               </Text>
             </TouchableOpacity>
           ) : (
@@ -958,14 +959,19 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
   },
-  offloadEmptyCard: {
-    borderRadius: 16,
+  offloadEmptyPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderRadius: 14,
     borderWidth: 1,
-    padding: 14,
+    borderStyle: 'dashed',
+    paddingVertical: 11,
+    paddingHorizontal: 14,
   },
   offloadEmptyText: {
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 12.5,
   },
   offloadList: {
     gap: 8,

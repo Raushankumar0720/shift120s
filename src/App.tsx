@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { View, ActivityIndicator } from 'react-native';
+import { View, ActivityIndicator, Linking } from 'react-native';
 import { NavigationContainer, NavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -113,6 +113,14 @@ function AppNavigator() {
 
   useEffect(() => {
     trackEvent('app_open');
+    Linking.getInitialURL()
+      .then((url) => {
+        if (url && url.startsWith('shift://')) {
+          setShowAnimatedSplash(false);
+        }
+      })
+      .catch(() => {});
+
     getSubscriptionState()
       .then(() => {
         setInitialRoute('Home');
