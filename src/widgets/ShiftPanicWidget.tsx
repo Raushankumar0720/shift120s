@@ -21,7 +21,7 @@ export function ShiftPanicWidget() {
         borderColor: '#2DD4BF',
       }}
       clickAction="OPEN_URI"
-      clickActionData={{ uri: 'shift://home' }}
+      clickActionData={{ uri: 'shift://home?autoFocus=1' }}
     >
       <ImageWidget
         image={require('../../assets/icon.png')}

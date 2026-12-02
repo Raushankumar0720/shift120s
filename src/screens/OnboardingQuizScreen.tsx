@@ -322,10 +322,10 @@ export default function OnboardingQuizScreen() {
 
           <TouchableOpacity
             style={[styles.ctaButton, { backgroundColor: theme.accent, shadowColor: theme.accent }]}
-            onPress={() => navigation.replace('Breath')}
-            accessibilityLabel="Start your first 120-second rescue"
+            onPress={() => navigation.replace('Home')}
+            accessibilityLabel="Back to Shift"
           >
-            <Text style={[styles.ctaButtonText, { color: theme.accentText }]}>Try your first 120s rescue ➔</Text>
+            <Text style={[styles.ctaButtonText, { color: theme.accentText }]}>Back to Shift ➔</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>

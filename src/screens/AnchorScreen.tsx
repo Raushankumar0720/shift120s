@@ -153,9 +153,14 @@ export default function AnchorScreen() {
         return;
       }
 
+      // If opened without a task prompt, return cleanly to Home input
+      if (!initialTaskTitle) {
+        navigation.replace('Home', { autoFocus: true });
+        return;
+      }
+
       // Auto-launch if promptText / taskTitle was passed directly (e.g. checklist or resume)
-      if (initialTaskTitle) {
-        setLoading(true);
+      setLoading(true);
         if (entryMode === 'checklist') {
           generateMicroChecklist(initialTaskTitle, {
             frictionProfile: sub.frictionProfile,
@@ -190,9 +195,8 @@ export default function AnchorScreen() {
             .catch(() => {})
             .finally(() => setLoading(false));
         }
-      }
     });
-  }, [initialTaskTitle, initialLastStep, prefetchedStep, prefetchedSource, entryMode, freezeLevel, taskId]);
+  }, [initialTaskTitle, initialLastStep, prefetchedStep, prefetchedSource, entryMode, freezeLevel, taskId, navigation]);
 
   const handleGenerateWithPrompt = useCallback(
     async (taskText: string) => {
@@ -225,9 +229,6 @@ export default function AnchorScreen() {
           setStepSource(res.source);
           setIsRescueDone(false);
           setShowChecklist(true);
-          if (res.steps[0]) {
-            aiVoiceService.speakStep(res.steps[0], 'Step one:');
-          }
         } else {
           const res = await generateAtomicStep(cleanPrompt, {
             mode: 'initial',
@@ -260,12 +261,6 @@ export default function AnchorScreen() {
       const next = prev.map((item, i) => (i === idx ? { ...item, done: !item.done } : item));
       if (next[idx]?.done) {
         trackEvent('step_accepted', { mode: 'checklist', itemIndex: idx });
-        const nextPending = next.find((item) => !item.done);
-        if (nextPending) {
-          aiVoiceService.speakStep(nextPending.text, 'Nice. Next step:');
-        } else {
-          aiVoiceService.speakPhrase('All three steps done. Tap finish to log your win.');
-        }
       }
       return next;
     });
@@ -286,7 +281,6 @@ export default function AnchorScreen() {
       setChecklist((prev) =>
         prev.map((item, i) => (i === idx ? { text: res.step, done: false } : item))
       );
-      aiVoiceService.speakStep(res.step, 'Smaller step:');
       try {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       } catch {}
@@ -420,19 +414,6 @@ export default function AnchorScreen() {
           <Ionicons name="chevron-back" size={16} color={theme.textSecondary} />
           <Text style={[styles.backHomeBtnText, { color: theme.textSecondary }]}>Home</Text>
         </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.crisisHeaderBtn, { backgroundColor: theme.secondarySoft, borderColor: theme.secondaryBorder }]}
-          onPress={() => {
-            setIsCrisisTriggered(false);
-            setShowCrisisModal(true);
-          }}
-        >
-          <View style={styles.inlineIconRow}>
-            <Ionicons name="heart-outline" size={13} color={theme.secondaryAccent} />
-            <Text style={[styles.crisisHeaderBtnText, { color: theme.secondaryAccent }]}>24/7 Helpline</Text>
-          </View>
-        </TouchableOpacity>
       </View>
 
       {isRescueDone ? (
@@ -456,8 +437,12 @@ export default function AnchorScreen() {
               <Text style={[styles.celebrationStatLbl, { color: theme.textMuted }]}>Total rescues</Text>
             </View>
             <View style={[styles.celebrationStat, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-              <Text style={[styles.celebrationStatNum, { color: theme.accent }]}>+2m</Text>
-              <Text style={[styles.celebrationStatLbl, { color: theme.textMuted }]}>Focus mins</Text>
+              <Text style={[styles.celebrationStatNum, { color: theme.accent }]}>
+                {entryMode === 'checklist'
+                  ? checklist.filter((c) => c.done).length || checklist.length || 1
+                  : chainCount + 1}
+              </Text>
+              <Text style={[styles.celebrationStatLbl, { color: theme.textMuted }]}>Steps done</Text>
             </View>
           </View>
 

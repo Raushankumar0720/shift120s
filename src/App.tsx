@@ -39,7 +39,7 @@ export type AnchorParams = {
 };
 
 export type RootStackParamList = {
-  Home: undefined;
+  Home: { autoFocus?: boolean } | undefined;
   Breath: AnchorParams | undefined;
   Anchor: AnchorParams | undefined;
   WelcomeOnboarding: undefined;
@@ -102,6 +102,15 @@ function AppNavigator() {
     }
   }, [initialRoute, fontReady]);
 
+  const lastNotificationResponse = Notifications.useLastNotificationResponse();
+
+  useEffect(() => {
+    if (lastNotificationResponse && navRef.current?.isReady()) {
+      setShowAnimatedSplash(false);
+      navRef.current.navigate('Home', { autoFocus: true });
+    }
+  }, [lastNotificationResponse]);
+
   useEffect(() => {
     trackEvent('app_open');
     getSubscriptionState()
@@ -114,7 +123,8 @@ function AppNavigator() {
 
     const sub = Notifications.addNotificationResponseReceivedListener(() => {
       if (navRef.current?.isReady()) {
-        navRef.current.navigate('Home');
+        setShowAnimatedSplash(false);
+        navRef.current.navigate('Home', { autoFocus: true });
       }
     });
 

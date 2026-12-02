@@ -1,5 +1,5 @@
 // src/screens/HomeScreen.tsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -17,7 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { useNavigation, useIsFocused } from '@react-navigation/native';
+import { useNavigation, useIsFocused, useRoute } from '@react-navigation/native';
 import { CalmHeroVisual } from '@/components/CalmHeroVisual';
 import { CrisisSupportModal } from '@/components/CrisisSupportModal';
 import { getWinsThisWeek } from '@/services/statsService';
@@ -89,8 +89,10 @@ function getQuickChips(
 
 export default function HomeScreen() {
   const navigation = useNavigation<any>();
+  const route = useRoute<any>();
   const isFocused = useIsFocused();
   const { theme, isDark, toggleTheme } = useTheme();
+  const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const {
     stats,
     subscription: subState,
@@ -102,6 +104,7 @@ export default function HomeScreen() {
   } = useShiftStore();
 
   const [promptInput, setPromptInput] = useState('');
+  const [inputHint, setInputHint] = useState<string | null>(null);
   const [freezeLevel, setFreezeLevel] = useState<FreezeLevel>('stuck');
   const [showCrisisModal, setShowCrisisModal] = useState(false);
   const [isCrisisTriggered, setIsCrisisTriggered] = useState(false);
@@ -125,6 +128,16 @@ export default function HomeScreen() {
     setDebugRecent(summary.recent);
     setShowDebugModal(true);
   };
+
+  useEffect(() => {
+    if (isFocused && route.params?.autoFocus) {
+      const t = setTimeout(() => {
+        inputRef.current?.focus();
+      }, 220);
+      navigation.setParams({ autoFocus: undefined });
+      return () => clearTimeout(t);
+    }
+  }, [isFocused, route.params?.autoFocus, navigation]);
 
   useEffect(() => {
     if (isFocused) {
@@ -200,12 +213,17 @@ export default function HomeScreen() {
   };
 
   const launchRescue = (taskText: string, mode: 'anchor' | 'checklist' = 'anchor') => {
-    Keyboard.dismiss();
     const clean = taskText.trim();
     if (!clean) {
-      Alert.alert('What feels stuck?', 'Type a quick word or tap one of the chips above.');
+      try {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      } catch {}
+      setInputHint('Type a quick word or tap one of the options below.');
+      inputRef.current?.focus();
       return;
     }
+    setInputHint(null);
+    Keyboard.dismiss();
 
     const crisisCheck = checkCrisisIntent(clean);
     if (crisisCheck.isCrisis) {
@@ -332,18 +350,30 @@ export default function HomeScreen() {
           </View>
 
           <TextInput
+            ref={inputRef}
             style={[
               styles.promptInput,
-              { backgroundColor: theme.bg, color: theme.textPrimary, borderColor: theme.border },
+              {
+                backgroundColor: theme.bg,
+                color: theme.textPrimary,
+                borderColor: inputHint ? theme.accent : theme.border,
+              },
             ]}
             placeholder="e.g. reply to email, open tax bill, start report..."
             placeholderTextColor={theme.textMuted}
             value={promptInput}
-            onChangeText={setPromptInput}
+            onChangeText={(txt) => {
+              setPromptInput(txt);
+              if (inputHint && txt.trim()) setInputHint(null);
+            }}
             multiline
             numberOfLines={2}
             accessibilityLabel="What are you avoiding"
           />
+
+          {inputHint ? (
+            <Text style={[styles.inlineHintText, { color: theme.accent }]}>{inputHint}</Text>
+          ) : null}
 
           {/* Quick-Trigger Chips */}
           <View style={styles.chipsGrid}>
@@ -361,6 +391,7 @@ export default function HomeScreen() {
                     try {
                       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                     } catch {}
+                    setInputHint(null);
                     setPromptInput(chip.prompt);
                   }}
                 >
@@ -825,6 +856,12 @@ const styles = StyleSheet.create({
     minHeight: 68,
     textAlignVertical: 'top',
     marginBottom: 12,
+  },
+  inlineHintText: {
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: -6,
+    marginBottom: 10,
   },
   chipsGrid: {
     flexDirection: 'row',

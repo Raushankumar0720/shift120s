@@ -55,6 +55,13 @@ export const OFFLINE_SMART_DECONSTRUCTORS: OfflineRule[] = [
   },
 ];
 
+const NEXT_FALLBACK_POOL = [
+  'Stay with this for 60 seconds without editing or judging.',
+  'Complete just the very next visible line or item.',
+  'Keep going for one more tiny piece, then pause if you want.',
+  'Wrap up the small part in front of you right now.',
+];
+
 export function getOfflineAtomicStep(
   cleanPrompt: string,
   mode: 'initial' | 'smaller' | 'next' = 'initial',
@@ -78,7 +85,8 @@ export function getOfflineAtomicStep(
     return 'Sit upright, place one hand on your desk, and exhale.';
   }
   if (mode === 'next') {
-    return 'Do the next 60 seconds of work without editing or judging.';
+    const idx = previousStep ? NEXT_FALLBACK_POOL.indexOf(previousStep) : -1;
+    return NEXT_FALLBACK_POOL[(idx + 1) % NEXT_FALLBACK_POOL.length];
   }
   const shortTask = cleanPrompt.split(/\s+/).slice(0, 4).join(' ');
   return `Open what you need for "${shortTask}" and touch step one.`;

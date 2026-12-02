@@ -98,62 +98,62 @@ export const AnimatedSplashOverlay: React.FC<AnimatedSplashOverlayProps> = ({ on
       const glideEase = Easing.out(Easing.cubic);
       const mergeEase = Easing.inOut(Easing.cubic);
 
-      // Stage 1 (0 - 820ms): Two calm orbs glide from bottom-left & top-right to center, then collapse
+      // Stage 1 (0 - 420ms): Two calm orbs glide from bottom-left & top-right to center, then collapse
       leftOrbOpacity.value = withSequence(
-        withTiming(0.92, { duration: 220 }),
-        withDelay(580, withTiming(0, { duration: 260 }))
+        withTiming(0.92, { duration: 150 }),
+        withDelay(270, withTiming(0, { duration: 160 }))
       );
-      leftOrbX.value = withTiming(0, { duration: 820, easing: glideEase });
-      leftOrbY.value = withTiming(0, { duration: 820, easing: glideEase });
+      leftOrbX.value = withTiming(0, { duration: 420, easing: glideEase });
+      leftOrbY.value = withTiming(0, { duration: 420, easing: glideEase });
       leftOrbScale.value = withSequence(
-        withTiming(1, { duration: 820, easing: glideEase }),
-        withTiming(0.18, { duration: 260, easing: mergeEase })
+        withTiming(1, { duration: 420, easing: glideEase }),
+        withTiming(0.2, { duration: 160, easing: mergeEase })
       );
 
       rightOrbOpacity.value = withSequence(
-        withTiming(0.92, { duration: 220 }),
-        withDelay(580, withTiming(0, { duration: 260 }))
+        withTiming(0.92, { duration: 150 }),
+        withDelay(270, withTiming(0, { duration: 160 }))
       );
-      rightOrbX.value = withTiming(0, { duration: 820, easing: glideEase });
-      rightOrbY.value = withTiming(0, { duration: 820, easing: glideEase });
+      rightOrbX.value = withTiming(0, { duration: 420, easing: glideEase });
+      rightOrbY.value = withTiming(0, { duration: 420, easing: glideEase });
       rightOrbScale.value = withSequence(
-        withTiming(1, { duration: 820, easing: glideEase }),
-        withTiming(0.18, { duration: 260, easing: mergeEase })
+        withTiming(1, { duration: 420, easing: glideEase }),
+        withTiming(0.2, { duration: 160, easing: mergeEase })
       );
 
-      // Stage 2 (760 - 1260ms): Center Shift logo blooms softly
+      // Stage 2 (360 - 720ms): Center Shift logo blooms softly
       logoOpacity.value = withDelay(
-        740,
+        360,
         withSequence(
-          withTiming(1, { duration: 320, easing: glideEase }),
-          withDelay(450, withTiming(0, { duration: 280 }))
+          withTiming(1, { duration: 200, easing: glideEase }),
+          withDelay(180, withTiming(0, { duration: 180 }))
         )
       );
       logoScale.value = withDelay(
-        740,
+        360,
         withSequence(
-          withTiming(1.05, { duration: 340, easing: glideEase }),
-          withTiming(1, { duration: 180, easing: mergeEase })
+          withTiming(1.04, { duration: 200, easing: glideEase }),
+          withTiming(1, { duration: 140, easing: mergeEase })
         )
       );
 
-      // Stage 3 (1220 - 1860ms): Paint the entire screen with theme.bg
-      paintOpacity.value = withDelay(1200, withTiming(1, { duration: 80 }));
+      // Stage 3 (560 - 820ms): Paint the entire screen with theme.bg
+      paintOpacity.value = withDelay(550, withTiming(1, { duration: 60 }));
       paintScale.value = withDelay(
-        1220,
-        withTiming(paintTargetScale, { duration: 640, easing: mergeEase })
+        560,
+        withTiming(paintTargetScale, { duration: 300, easing: mergeEase })
       );
 
-      // Stage 4 (1840 - 2160ms): Cross-fade smoothly into Home / Onboarding
+      // Stage 4 (780 - 980ms): Cross-fade smoothly into Home
       overlayOpacity.value = withDelay(
-        1840,
-        withTiming(0, { duration: 320, easing: Easing.out(Easing.quad) }, (done) => {
+        780,
+        withTiming(0, { duration: 200, easing: Easing.out(Easing.quad) }, (done) => {
           if (done) runOnJS(finishOnce)();
         })
       );
 
       // Hard safety fallback so splash never blocks user if animation is interrupted
-      safetyTimer = setTimeout(finishOnce, 2400);
+      safetyTimer = setTimeout(finishOnce, 1150);
     };
 
     startAnimation();
