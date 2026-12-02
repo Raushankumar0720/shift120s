@@ -90,6 +90,7 @@ export const AudioAnchor: React.FC<AudioAnchorProps> = ({
   const isAudioHumEnabledRef = useRef(true);
   isAudioHumEnabledRef.current = isAudioHumEnabled;
   const [soundscape, setSoundscape] = useState<SoundscapeId>('rain');
+  const [showAudioDrawer, setShowAudioDrawer] = useState(false);
   const [tabOutCount, setTabOutCount] = useState(0);
   const spokenCuesRef = useRef<Set<number>>(new Set());
   const appStateRef = useRef(AppState.currentState);
@@ -455,46 +456,7 @@ export const AudioAnchor: React.FC<AudioAnchorProps> = ({
         </TouchableOpacity>
       )}
 
-      <Text style={[styles.guidanceText, { color: theme.textSecondary }]}>
-        {!player
-          ? 'Optional ambient focus sound unavailable here'
-          : isAudioHumEnabled
-          ? `Optional ambient focus sound • ${soundscape === '40hz' ? 'Headphones recommended for 40Hz' : SOUNDSCAPES[soundscape].label}`
-          : 'Optional ambient focus sound paused'}
-        {isVoiceEnabled ? ' • AI Voice ON' : ' • Voice muted'}
-      </Text>
-
-      {/* Soundscape Selector */}
-      <View style={styles.soundscapeRow}>
-        {(Object.keys(SOUNDSCAPES) as SoundscapeId[]).map((id) => (
-          <TouchableOpacity
-            key={id}
-            style={[
-              styles.soundscapeChip,
-              { backgroundColor: theme.surface, borderColor: theme.border },
-              soundscape === id && { backgroundColor: theme.accentSoft, borderColor: theme.accent },
-            ]}
-            onPress={() => handleSelectSoundscape(id)}
-          >
-            <Ionicons
-              name={SOUNDSCAPES[id].icon}
-              size={14}
-              color={soundscape === id ? theme.accent : theme.textMuted}
-            />
-            <Text
-              style={[
-                styles.soundscapeChipText,
-                { color: theme.textSecondary },
-                soundscape === id && { color: theme.accent },
-              ]}
-            >
-              {SOUNDSCAPES[id].short}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-
-      {/* Interactive Momentum Controls */}
+      {/* Interactive Momentum Controls (Primary Focus) */}
       {(onShrinkSmaller || onNextStep) && (
         <View style={styles.momentumRow}>
           {onShrinkSmaller && (
@@ -542,74 +504,124 @@ export const AudioAnchor: React.FC<AudioAnchorProps> = ({
         </View>
       )}
 
-      {/* Control Actions */}
-      <View style={styles.controlsRow}>
-        <TouchableOpacity
-          style={[
-            styles.controlBtn,
-            isAudioHumEnabled && player
-              ? { backgroundColor: theme.accentSoft, borderColor: theme.accentBorder }
-              : { backgroundColor: theme.surface, borderColor: theme.border },
-          ]}
-          onPress={toggleBinauralHum}
-          accessibilityLabel="Toggle Soundscape"
-        >
-          <View style={styles.inlineIconRow}>
-            <Ionicons
-              name={isAudioHumEnabled && player ? 'volume-high-outline' : 'volume-mute-outline'}
-              size={14}
-              color={theme.textPrimary}
-            />
-            <Text style={[styles.controlBtnText, { color: theme.textPrimary }]}>
-              {isAudioHumEnabled && player ? 'Sound: ON' : 'Sound: OFF'}
-            </Text>
-          </View>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[
-            styles.controlBtn,
-            isVoiceEnabled
-              ? { backgroundColor: theme.accentSoft, borderColor: theme.accentBorder }
-              : { backgroundColor: theme.surface, borderColor: theme.border },
-          ]}
-          onPress={toggleVoice}
-          accessibilityLabel="Toggle AI Voice Guide"
-        >
-          <View style={styles.inlineIconRow}>
-            <Ionicons
-              name={isVoiceEnabled ? 'mic-outline' : 'mic-off-outline'}
-              size={14}
-              color={theme.textPrimary}
-            />
-            <Text style={[styles.controlBtnText, { color: theme.textPrimary }]}>
-              {isVoiceEnabled ? 'Voice: ON' : 'Voice: OFF'}
-            </Text>
-          </View>
-        </TouchableOpacity>
-      </View>
-
       <TouchableOpacity style={[styles.skipBtn, { backgroundColor: theme.accent }]} onPress={handleSkip}>
         <Text style={[styles.skipBtnText, { color: theme.accentText }]}>
           {isFlowMode ? "I'm good — finish sprint ➔" : 'Finish & log win ➔'}
         </Text>
       </TouchableOpacity>
 
-      {onPark && !isFlowMode && (
+      {/* Subtle Secondary Footer (Audio Drawer Toggle + Park) */}
+      <View style={styles.quietFooterRow}>
         <TouchableOpacity
-          style={styles.parkBtn}
-          onPress={() => {
-            aiVoiceService.stop();
-            if (player) {
-              try {
-                player.pause();
-              } catch {}
-            }
-            onPark();
-          }}
+          style={[styles.audioPillBtn, { backgroundColor: theme.surfaceSoft, borderColor: theme.border }]}
+          onPress={() => setShowAudioDrawer((prev) => !prev)}
         >
-          <Text style={[styles.parkBtnText, { color: theme.textMuted }]}>Park for later (save to queue)</Text>
+          <Ionicons
+            name={isAudioHumEnabled && player ? 'musical-notes-outline' : 'volume-mute-outline'}
+            size={13}
+            color={theme.textSecondary}
+          />
+          <Text style={[styles.audioPillText, { color: theme.textSecondary }]}>
+            {isAudioHumEnabled && player ? `Audio: ${SOUNDSCAPES[soundscape].short}` : 'Audio: Off'} {showAudioDrawer ? '▴' : '▾'}
+          </Text>
         </TouchableOpacity>
+
+        {onPark && !isFlowMode && (
+          <TouchableOpacity
+            style={styles.parkBtn}
+            onPress={() => {
+              aiVoiceService.stop();
+              if (player) {
+                try {
+                  player.pause();
+                } catch {}
+              }
+              onPark();
+            }}
+          >
+            <Text style={[styles.parkBtnText, { color: theme.textMuted }]}>Park for later</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+
+      {/* Expandable Audio Controls (Hidden by Default for Zero Clutter) */}
+      {showAudioDrawer && (
+        <View style={[styles.audioDrawer, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+          <View style={styles.soundscapeRow}>
+            {(Object.keys(SOUNDSCAPES) as SoundscapeId[]).map((id) => (
+              <TouchableOpacity
+                key={id}
+                style={[
+                  styles.soundscapeChip,
+                  { backgroundColor: theme.bg, borderColor: theme.border },
+                  soundscape === id && { backgroundColor: theme.accentSoft, borderColor: theme.accent },
+                ]}
+                onPress={() => handleSelectSoundscape(id)}
+              >
+                <Ionicons
+                  name={SOUNDSCAPES[id].icon}
+                  size={14}
+                  color={soundscape === id ? theme.accent : theme.textMuted}
+                />
+                <Text
+                  style={[
+                    styles.soundscapeChipText,
+                    { color: theme.textSecondary },
+                    soundscape === id && { color: theme.accent },
+                  ]}
+                >
+                  {SOUNDSCAPES[id].short}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          <View style={styles.controlsRow}>
+            <TouchableOpacity
+              style={[
+                styles.controlBtn,
+                isAudioHumEnabled && player
+                  ? { backgroundColor: theme.accentSoft, borderColor: theme.accentBorder }
+                  : { backgroundColor: theme.bg, borderColor: theme.border },
+              ]}
+              onPress={toggleBinauralHum}
+              accessibilityLabel="Toggle Soundscape"
+            >
+              <View style={styles.inlineIconRow}>
+                <Ionicons
+                  name={isAudioHumEnabled && player ? 'volume-high-outline' : 'volume-mute-outline'}
+                  size={14}
+                  color={theme.textPrimary}
+                />
+                <Text style={[styles.controlBtnText, { color: theme.textPrimary }]}>
+                  {isAudioHumEnabled && player ? 'Sound: ON' : 'Sound: OFF'}
+                </Text>
+              </View>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[
+                styles.controlBtn,
+                isVoiceEnabled
+                  ? { backgroundColor: theme.accentSoft, borderColor: theme.accentBorder }
+                  : { backgroundColor: theme.bg, borderColor: theme.border },
+              ]}
+              onPress={toggleVoice}
+              accessibilityLabel="Toggle AI Voice Guide"
+            >
+              <View style={styles.inlineIconRow}>
+                <Ionicons
+                  name={isVoiceEnabled ? 'mic-outline' : 'mic-off-outline'}
+                  size={14}
+                  color={theme.textPrimary}
+                />
+                <Text style={[styles.controlBtnText, { color: theme.textPrimary }]}>
+                  {isVoiceEnabled ? 'Voice: ON' : 'Voice: OFF'}
+                </Text>
+              </View>
+            </TouchableOpacity>
+          </View>
+        </View>
       )}
     </View>
   );
@@ -656,13 +668,40 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   parkBtn: {
-    marginTop: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
   },
   parkBtnText: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '600',
+  },
+  quietFooterRow: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 14,
+    marginTop: 14,
+  },
+  audioPillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 16,
+    borderWidth: 1,
+  },
+  audioPillText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  audioDrawer: {
+    width: '100%',
+    marginTop: 12,
+    padding: 12,
+    borderRadius: 16,
+    borderWidth: 1,
   },
   timerCircle: {
     width: 150,

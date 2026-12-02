@@ -307,11 +307,29 @@ export default function HomeScreen() {
           }
         />
 
-        {/* Instant Input & Freeze Selector */}
+        {/* Instant Input & Optional Freeze Pill */}
         <View style={[styles.actionCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-          <Text style={[styles.promptLabel, { color: theme.textPrimary }]}>
-            What are you avoiding right now?
-          </Text>
+          <View style={styles.promptHeaderRow}>
+            <Text style={[styles.promptLabel, { color: theme.textPrimary, marginBottom: 0 }]}>
+              What are you avoiding?
+            </Text>
+            <TouchableOpacity
+              style={[styles.depthPill, { backgroundColor: theme.surfaceSoft, borderColor: theme.border }]}
+              onPress={() => {
+                try {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                } catch {}
+                const order: FreezeLevel[] = ['stuck', 'frozen', 'mild'];
+                const next = order[(order.indexOf(freezeLevel) + 1) % order.length];
+                setFreezeLevel(next);
+              }}
+              accessibilityLabel="Optional freeze level"
+            >
+              <Text style={[styles.depthPillText, { color: theme.textSecondary }]}>
+                {FREEZE_LEVELS.find((f) => f.id === freezeLevel)?.label} ▾
+              </Text>
+            </TouchableOpacity>
+          </View>
 
           <TextInput
             style={[
@@ -359,42 +377,6 @@ export default function HomeScreen() {
                 </TouchableOpacity>
               );
             })}
-          </View>
-
-          {/* Resistance / Freeze Level */}
-          <View style={styles.freezeRow}>
-            <Text style={[styles.freezeLabel, { color: theme.textMuted }]}>How heavy does it feel?</Text>
-            <View style={styles.freezePills}>
-              {FREEZE_LEVELS.map((lvl) => {
-                const active = freezeLevel === lvl.id;
-                return (
-                  <TouchableOpacity
-                    key={lvl.id}
-                    style={[
-                      styles.freezePill,
-                      { backgroundColor: theme.surfaceSoft, borderColor: theme.border },
-                      active && { backgroundColor: theme.accentSoft, borderColor: theme.accent },
-                    ]}
-                    onPress={() => {
-                      try {
-                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                      } catch {}
-                      setFreezeLevel(lvl.id);
-                    }}
-                  >
-                    <Text
-                      style={[
-                        styles.freezePillText,
-                        { color: theme.textSecondary },
-                        active && { color: theme.accent, fontWeight: '700' },
-                      ]}
-                    >
-                      {lvl.label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
           </View>
 
           <TouchableOpacity
@@ -816,6 +798,23 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     marginBottom: 10,
     letterSpacing: -0.2,
+  },
+  promptHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+    gap: 8,
+  },
+  depthPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  depthPillText: {
+    fontSize: 12,
+    fontWeight: '600',
   },
   promptInput: {
     borderRadius: 14,

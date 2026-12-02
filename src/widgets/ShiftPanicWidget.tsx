@@ -21,7 +21,7 @@ export function ShiftPanicWidget() {
         borderColor: '#2DD4BF',
       }}
       clickAction="OPEN_URI"
-      clickActionData={{ uri: 'shift://rescue' }}
+      clickActionData={{ uri: 'shift://home' }}
     >
       <ImageWidget
         image={require('../../assets/icon.png')}
@@ -56,7 +56,7 @@ export function ShiftPanicWidget() {
           }}
         />
         <TextWidget
-          text="Tap to unstick in 1 step ➔"
+          text="Tap to dump what's stuck ➔"
           style={{
             fontSize: 11,
             color: '#94A3B8',
