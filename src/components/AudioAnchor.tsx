@@ -402,7 +402,7 @@ export const AudioAnchor: React.FC<AudioAnchorProps> = ({
           <Text style={[styles.countUpText, { color: theme.textPrimary }]}>{formattedTime}</Text>
           <Text style={[styles.countUpDivider, { color: theme.border }]}>•</Text>
           <Text style={[styles.countUpHint, { color: theme.textMuted }]}>
-            {chainCount > 0 ? `${chainCount} step${chainCount === 1 ? '' : 's'} chained` : 'Stop anytime after this'}
+            {chainCount > 0 ? `${chainCount} step${chainCount === 1 ? '' : 's'} chained` : 'In motion'}
           </Text>
         </View>
       ) : (
