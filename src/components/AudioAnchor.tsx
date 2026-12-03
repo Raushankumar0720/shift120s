@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import * as Notifications from 'expo-notifications';
 import { aiVoiceService, DEFAULT_ANCHOR_VOICE_SCRIPT } from '@/services/voiceService';
+import { ScalePressable } from '@/components/ScalePressable';
 import { useTheme } from '@/theme/ThemeContext';
 
 const SOUNDSCAPE_KEY = '@shift_preferred_soundscape';
@@ -460,7 +461,7 @@ export const AudioAnchor: React.FC<AudioAnchorProps> = ({
       {(onShrinkSmaller || onNextStep) && (
         <View style={styles.momentumRow}>
           {onShrinkSmaller && (
-            <TouchableOpacity
+            <ScalePressable
               style={[
                 styles.momentumBtn,
                 { backgroundColor: theme.surface, borderColor: theme.border },
@@ -468,7 +469,6 @@ export const AudioAnchor: React.FC<AudioAnchorProps> = ({
               ]}
               onPress={onShrinkSmaller}
               disabled={updatingMode !== null}
-              activeOpacity={0.75}
             >
               {updatingMode === 'smaller' ? (
                 <ActivityIndicator size="small" color={theme.accent} />
@@ -478,10 +478,10 @@ export const AudioAnchor: React.FC<AudioAnchorProps> = ({
                   <Text style={[styles.momentumBtnText, { color: theme.textPrimary }]}>Still stuck? Shrink</Text>
                 </View>
               )}
-            </TouchableOpacity>
+            </ScalePressable>
           )}
           {onNextStep && (
-            <TouchableOpacity
+            <ScalePressable
               style={[
                 styles.momentumBtn,
                 { backgroundColor: theme.accentSoft, borderColor: theme.accentBorder },
@@ -489,7 +489,6 @@ export const AudioAnchor: React.FC<AudioAnchorProps> = ({
               ]}
               onPress={onNextStep}
               disabled={updatingMode !== null}
-              activeOpacity={0.75}
             >
               {updatingMode === 'next' ? (
                 <ActivityIndicator size="small" color={theme.accent} />
@@ -499,16 +498,16 @@ export const AudioAnchor: React.FC<AudioAnchorProps> = ({
                   <Text style={[styles.momentumNextText, { color: theme.accent }]}>Done — Next step</Text>
                 </View>
               )}
-            </TouchableOpacity>
+            </ScalePressable>
           )}
         </View>
       )}
 
-      <TouchableOpacity style={[styles.skipBtn, { backgroundColor: theme.accent }]} onPress={handleSkip}>
+      <ScalePressable style={[styles.skipBtn, { backgroundColor: theme.accent }]} onPress={handleSkip}>
         <Text style={[styles.skipBtnText, { color: theme.accentText }]}>
           {isFlowMode ? "I'm good — finish sprint ➔" : 'Finish & log win ➔'}
         </Text>
-      </TouchableOpacity>
+      </ScalePressable>
 
       {/* Subtle Secondary Footer (Audio Drawer Toggle + Park) */}
       <View style={styles.quietFooterRow}>

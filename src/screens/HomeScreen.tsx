@@ -20,6 +20,7 @@ import * as Haptics from 'expo-haptics';
 import { useNavigation, useIsFocused, useRoute } from '@react-navigation/native';
 import { CalmHeroVisual } from '@/components/CalmHeroVisual';
 import { CrisisSupportModal } from '@/components/CrisisSupportModal';
+import { ScalePressable } from '@/components/ScalePressable';
 import { getWinsThisWeek } from '@/services/statsService';
 import {
   formatReminderTime,
@@ -410,15 +411,14 @@ export default function HomeScreen() {
             })}
           </View>
 
-          <TouchableOpacity
+          <ScalePressable
             style={[styles.primaryCta, { backgroundColor: theme.accent, shadowColor: theme.accent }]}
             onPress={() => launchRescue(promptInput, 'anchor')}
-            activeOpacity={0.88}
             accessibilityLabel="Unstick me"
           >
             <Ionicons name="water-outline" size={20} color={theme.accentText} />
             <Text style={[styles.primaryCtaText, { color: theme.accentText }]}>Unstick me</Text>
-          </TouchableOpacity>
+          </ScalePressable>
 
           <TouchableOpacity
             style={styles.checklistLink}

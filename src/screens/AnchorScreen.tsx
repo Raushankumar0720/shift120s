@@ -12,7 +12,16 @@ import {
   ScrollView,
   Image,
   Switch,
+  AccessibilityInfo,
 } from 'react-native';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
 import * as ImagePicker from 'expo-image-picker';
 import * as Haptics from 'expo-haptics';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -115,8 +124,50 @@ export default function AnchorScreen() {
   const [customNotes, setCustomNotes] = useState<string[]>([]);
   const [lockInMode, setLockInMode] = useState(false);
   const [proofUri, setProofUri] = useState<string | null>(null);
+  const [reduceMotion, setReduceMotion] = useState(false);
   const activeSessionRef = useRef(false);
   const completedSessionRef = useRef(false);
+
+  const stepFade = useSharedValue(1);
+  const stepTranslateY = useSharedValue(0);
+  const cardBreath = useSharedValue(1);
+
+  useEffect(() => {
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((enabled) => setReduceMotion(enabled))
+      .catch(() => {});
+  }, []);
+
+  // Gentle card breathing glow (subtle aura pulse without dimming step text)
+  useEffect(() => {
+    if (reduceMotion) return;
+    cardBreath.value = withRepeat(
+      withSequence(
+        withTiming(0.28, { duration: 3600, easing: Easing.inOut(Easing.sin) }),
+        withTiming(0.75, { duration: 3600, easing: Easing.inOut(Easing.sin) })
+      ),
+      -1,
+      true
+    );
+  }, [reduceMotion, cardBreath]);
+
+  // Soft text cross-fade + 8px rise whenever step changes
+  useEffect(() => {
+    if (!step || reduceMotion) return;
+    stepFade.value = 0.2;
+    stepTranslateY.value = 8;
+    stepFade.value = withTiming(1, { duration: 240, easing: Easing.out(Easing.cubic) });
+    stepTranslateY.value = withTiming(0, { duration: 240, easing: Easing.out(Easing.cubic) });
+  }, [step, reduceMotion, stepFade, stepTranslateY]);
+
+  const stepTextAnimStyle = useAnimatedStyle(() => ({
+    opacity: stepFade.value,
+    transform: [{ translateY: stepTranslateY.value }],
+  }));
+
+  const cardBreathAnimStyle = useAnimatedStyle(() => ({
+    opacity: cardBreath.value,
+  }));
 
   useEffect(() => {
     activeSessionRef.current = showAudio || showChecklist;
@@ -743,8 +794,18 @@ export default function AnchorScreen() {
               </Text>
             </View>
 
-            <View style={[styles.stepHeroCard, { backgroundColor: theme.surface, borderColor: theme.accentBorder }]}>
-              <Text style={[styles.step, { color: theme.textPrimary }]}>{step}</Text>
+            <View style={[styles.stepHeroCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  styles.stepHeroGlowBorder,
+                  { borderColor: theme.accent },
+                  cardBreathAnimStyle,
+                ]}
+              />
+              <Animated.View style={stepTextAnimStyle}>
+                <Text style={[styles.step, { color: theme.textPrimary }]}>{step}</Text>
+              </Animated.View>
               <Text style={[styles.stepPermissionHint, { color: theme.textMuted }]}>
                 Just this one movement — stop anytime after.
               </Text>
@@ -982,6 +1043,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 22,
     paddingVertical: 28,
     alignItems: 'center',
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  stepHeroGlowBorder: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderRadius: 24,
+    borderWidth: 1.5,
   },
   stepPermissionHint: {
     fontSize: 12.5,
