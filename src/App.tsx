@@ -103,11 +103,26 @@ function AppNavigator() {
   }, [initialRoute, fontReady]);
 
   const lastNotificationResponse = Notifications.useLastNotificationResponse();
+  const handledNotifIdRef = useRef<string | null>(null);
+
+  const handleNotificationNavigation = (notifId?: string) => {
+    if (notifId && handledNotifIdRef.current === notifId) return;
+    if (notifId) handledNotifIdRef.current = notifId;
+
+    setShowAnimatedSplash(false);
+    if (!navRef.current?.isReady()) return;
+
+    const currentRoute = navRef.current.getCurrentRoute()?.name;
+    // Never kick the user out of an active Breath or Anchor rescue session
+    if (currentRoute === 'Anchor' || currentRoute === 'Breath') {
+      return;
+    }
+    navRef.current.navigate('Home', { autoFocus: true });
+  };
 
   useEffect(() => {
-    if (lastNotificationResponse && navRef.current?.isReady()) {
-      setShowAnimatedSplash(false);
-      navRef.current.navigate('Home', { autoFocus: true });
+    if (lastNotificationResponse) {
+      handleNotificationNavigation(lastNotificationResponse.notification.request.identifier);
     }
   }, [lastNotificationResponse]);
 
@@ -129,11 +144,8 @@ function AppNavigator() {
         setInitialRoute('Home');
       });
 
-    const sub = Notifications.addNotificationResponseReceivedListener(() => {
-      if (navRef.current?.isReady()) {
-        setShowAnimatedSplash(false);
-        navRef.current.navigate('Home', { autoFocus: true });
-      }
+    const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+      handleNotificationNavigation(response.notification.request.identifier);
     });
 
     return () => sub.remove();
