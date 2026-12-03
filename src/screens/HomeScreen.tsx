@@ -432,20 +432,6 @@ export default function HomeScreen() {
 
         {/* Brain Offload Queue (Max 3 Slots, Zero Guilt) */}
         <View style={styles.offloadSection}>
-          <View style={styles.offloadHeader}>
-            <View style={styles.pillRow}>
-              <Ionicons name="layers-outline" size={14} color={theme.textSecondary} />
-              <Text style={[styles.offloadTitle, { color: theme.textSecondary }]}>
-                Parked for later ({stuckQueue.length}/{MAX_STUCK_SLOTS})
-              </Text>
-            </View>
-            {stuckQueue.length < MAX_STUCK_SLOTS && (
-              <TouchableOpacity style={styles.offloadAddBtn} onPress={() => setShowOffloadModal(true)}>
-                <Text style={[styles.offloadAddLink, { color: theme.accent }]}>+ Park task</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-
           {stuckQueue.length === 0 ? (
             <TouchableOpacity
               style={[styles.offloadEmptyPill, { borderColor: theme.border }]}
@@ -453,36 +439,51 @@ export default function HomeScreen() {
             >
               <Ionicons name="add-circle-outline" size={14} color={theme.accent} />
               <Text style={[styles.offloadEmptyText, { color: theme.textMuted }]}>
-                Park a looming task for later (no due dates)
+                Park a looming task for later (0/3 • no due dates)
               </Text>
             </TouchableOpacity>
           ) : (
-            <View style={styles.offloadList}>
-              {stuckQueue.map((task) => (
-                <View key={task.id} style={[styles.offloadItem, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-                  <TouchableOpacity
-                    style={styles.offloadItemMain}
-                    onPress={() => handleResumeTask(task)}
-                  >
-                    <Text style={[styles.offloadItemTitle, { color: theme.textPrimary }]} numberOfLines={1}>
-                      {task.title}
-                    </Text>
-                    <Text style={[styles.offloadItemSub, { color: theme.accent }]} numberOfLines={1}>
-                      {task.lastStep
-                        ? `Resume after: "${task.lastStep}" ➔`
-                        : 'Tap to begin ➔'}
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.offloadDoneBtn, { backgroundColor: theme.accentSoft, borderColor: theme.accentBorder }]}
-                    onPress={() => handleResolveOffload(task.id)}
-                    accessibilityLabel="Mark parked task done"
-                  >
-                    <Ionicons name="checkmark" size={16} color={theme.accent} />
-                  </TouchableOpacity>
+            <>
+              <View style={styles.offloadHeader}>
+                <View style={styles.pillRow}>
+                  <Ionicons name="layers-outline" size={14} color={theme.textSecondary} />
+                  <Text style={[styles.offloadTitle, { color: theme.textSecondary }]}>
+                    Parked for later ({stuckQueue.length}/{MAX_STUCK_SLOTS})
+                  </Text>
                 </View>
-              ))}
-            </View>
+                {stuckQueue.length < MAX_STUCK_SLOTS && (
+                  <TouchableOpacity style={styles.offloadAddBtn} onPress={() => setShowOffloadModal(true)}>
+                    <Text style={[styles.offloadAddLink, { color: theme.accent }]}>+ Park task</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+              <View style={styles.offloadList}>
+                {stuckQueue.map((task) => (
+                  <View key={task.id} style={[styles.offloadItem, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+                    <TouchableOpacity
+                      style={styles.offloadItemMain}
+                      onPress={() => handleResumeTask(task)}
+                    >
+                      <Text style={[styles.offloadItemTitle, { color: theme.textPrimary }]} numberOfLines={1}>
+                        {task.title}
+                      </Text>
+                      <Text style={[styles.offloadItemSub, { color: theme.accent }]} numberOfLines={1}>
+                        {task.lastStep
+                          ? `Resume after: "${task.lastStep}" ➔`
+                          : 'Tap to begin ➔'}
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.offloadDoneBtn, { backgroundColor: theme.accentSoft, borderColor: theme.accentBorder }]}
+                      onPress={() => handleResolveOffload(task.id)}
+                      accessibilityLabel="Mark parked task done"
+                    >
+                      <Ionicons name="checkmark" size={16} color={theme.accent} />
+                    </TouchableOpacity>
+                  </View>
+                ))}
+              </View>
+            </>
           )}
         </View>
 
@@ -811,9 +812,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   iconBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     borderWidth: 1,
     justifyContent: 'center',
     alignItems: 'center',
@@ -924,8 +925,9 @@ const styles = StyleSheet.create({
   },
   checklistLink: {
     alignItems: 'center',
-    paddingTop: 12,
-    paddingBottom: 2,
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingTop: 8,
   },
   checklistLinkText: {
     fontSize: 13,
