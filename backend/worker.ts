@@ -61,17 +61,67 @@ export default {
         prompt?: string;
         mode?: string;
         freezeLevel?: 'mild' | 'stuck' | 'frozen';
+        audioBase64?: string;
+        mimeType?: string;
       };
       const prompt = body?.prompt;
       const mode = body?.mode;
       const freezeLevel = body?.freezeLevel === 'frozen' || body?.freezeLevel === 'mild' ? body.freezeLevel : 'stuck';
-      if (!prompt || typeof prompt !== 'string' || !prompt.trim()) {
-        return jsonResponse({ error: 'Missing prompt' }, 400);
-      }
 
       const apiKey = env.GEMINI_API_KEY;
       if (!apiKey) {
         return jsonResponse({ error: 'Worker API key is not configured' }, 500);
+      }
+
+      // Voice-to-Task transcription mode
+      if (mode === 'transcribe') {
+        const audioBase64 = body?.audioBase64;
+        const mimeType = body?.mimeType || 'audio/mp4';
+        if (!audioBase64 || typeof audioBase64 !== 'string') {
+          return jsonResponse({ error: 'Missing audioBase64' }, 400);
+        }
+        const transcribePayload = {
+          contents: [
+            {
+              parts: [
+                {
+                  text: 'Transcribe what the user says they are avoiding or stuck on into one clean, short sentence (under 15 words). Output ONLY the transcribed task text with no quotes or extra commentary.',
+                },
+                {
+                  inline_data: {
+                    mime_type: mimeType,
+                    data: audioBase64,
+                  },
+                },
+              ],
+            },
+          ],
+          generationConfig: {
+            temperature: 0.1,
+            maxOutputTokens: 80,
+            thinkingConfig: { thinkingBudget: 0 },
+          },
+        };
+        const tRes = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${apiKey}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(transcribePayload),
+          }
+        );
+        if (!tRes.ok) {
+          return jsonResponse({ error: `Transcription failed (${tRes.status})` }, 502);
+        }
+        const tData: any = await tRes.json();
+        const transcript = (tData?.candidates?.[0]?.content?.parts?.[0]?.text || '')
+          .replace(/^["']|["']$/g, '')
+          .trim();
+        return jsonResponse({ transcript });
+      }
+
+      if (!prompt || typeof prompt !== 'string' || !prompt.trim()) {
+        return jsonResponse({ error: 'Missing prompt' }, 400);
       }
 
       const isChecklist = mode === 'checklist';

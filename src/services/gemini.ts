@@ -169,3 +169,26 @@ export async function generateMicroChecklist(
     source: 'offline_heuristic',
   };
 }
+
+/**
+ * Transcribes a short recorded voice dump into a clean task prompt via the Worker proxy.
+ */
+export async function transcribeVoicePrompt(
+  audioBase64: string,
+  mimeType = 'audio/mp4'
+): Promise<string | null> {
+  const proxyUrl = await getBackendUrl();
+  if (!proxyUrl || !audioBase64) return null;
+  try {
+    const response = await axios.post(
+      proxyUrl,
+      { mode: 'transcribe', audioBase64, mimeType },
+      { timeout: 10000 }
+    );
+    const text = response.data?.transcript;
+    return typeof text === 'string' && text.trim().length > 0 ? text.trim() : null;
+  } catch (err) {
+    console.warn('[Gemini Service] Voice transcription failed:', err);
+    return null;
+  }
+}
