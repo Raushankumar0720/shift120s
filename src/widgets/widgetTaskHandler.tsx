@@ -8,7 +8,8 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
     case 'WIDGET_ADDED':
     case 'WIDGET_UPDATE':
     case 'WIDGET_RESIZED':
-      props.renderWidget(<ShiftPanicWidget />);
+    case 'WIDGET_CLICK':
+      await props.renderWidget(<ShiftPanicWidget />);
       break;
     default:
       break;

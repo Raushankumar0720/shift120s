@@ -20,14 +20,13 @@ import * as Haptics from 'expo-haptics';
 import { useNavigation, useIsFocused, useRoute } from '@react-navigation/native';
 import { CalmHeroVisual } from '@/components/CalmHeroVisual';
 import { CrisisSupportModal } from '@/components/CrisisSupportModal';
+import { RoundClockPicker } from '@/components/RoundClockPicker';
 import { ScalePressable } from '@/components/ScalePressable';
 import { getWinsThisWeek } from '@/services/statsService';
 import {
   formatReminderTime,
   getPinnedPanicEnabled,
   getReminderSettings,
-  REMINDER_PRESET_LABELS,
-  ReminderPreset,
   ReminderSettings,
   setDailyReminder,
   setPinnedPanicNotification,
@@ -111,9 +110,6 @@ export default function HomeScreen() {
   const [isCrisisTriggered, setIsCrisisTriggered] = useState(false);
   const [reminder, setReminder] = useState<ReminderSettings>({ enabled: false, hour: 9, minute: 30 });
   const [showTimePicker, setShowTimePicker] = useState(false);
-  const [draftHour12, setDraftHour12] = useState(9);
-  const [draftMinute, setDraftMinute] = useState(30);
-  const [draftAmPm, setDraftAmPm] = useState<'AM' | 'PM'>('AM');
   const [pinnedEnabled, setPinnedEnabled] = useState(false);
   const [showOffloadModal, setShowOffloadModal] = useState(false);
   const [offloadInput, setOffloadInput] = useState('');
@@ -194,18 +190,8 @@ export default function HomeScreen() {
     }
   };
 
-  const openCustomTimePicker = () => {
-    const h24 = reminder.hour;
-    setDraftAmPm(h24 >= 12 ? 'PM' : 'AM');
-    setDraftHour12(h24 % 12 === 0 ? 12 : h24 % 12);
-    setDraftMinute(reminder.minute);
-    setShowTimePicker((prev) => !prev);
-  };
-
-  const handleSaveCustomTime = async () => {
-    let h24 = draftHour12 % 12;
-    if (draftAmPm === 'PM') h24 += 12;
-    const updated = await setDailyReminder(true, h24, draftMinute);
+  const handleSaveCustomTime = async (hour24: number, minute: number) => {
+    const updated = await setDailyReminder(true, hour24, minute);
     setReminder(updated);
     setShowTimePicker(false);
     if (!updated.enabled) {
@@ -502,112 +488,39 @@ export default function HomeScreen() {
       {/* Settings & Preferences Modal */}
       <Modal visible={showSettingsModal} transparent animationType="fade">
         <View style={[styles.modalOverlay, { backgroundColor: theme.overlay }]}>
-          <View style={[styles.modalBox, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-            <Text style={[styles.modalTitle, { color: theme.textPrimary }]}>Preferences</Text>
-            <Text style={[styles.modalDesc, { color: theme.textSecondary }]}>
-              Gentle re-entry reminders and profile tuning.
-            </Text>
+          <View style={[styles.modalBox, { backgroundColor: theme.surface, borderColor: theme.border, maxHeight: '88%' }]}>
+            <ScrollView showsVerticalScrollIndicator={false}>
+              <Text style={[styles.modalTitle, { color: theme.textPrimary }]}>Preferences</Text>
+              <Text style={[styles.modalDesc, { color: theme.textSecondary }]}>
+                Gentle re-entry reminders and profile tuning.
+              </Text>
 
-            <View style={[styles.settingRow, { borderColor: theme.border }]}>
-              <View style={styles.settingTextCol}>
-                <Text style={[styles.settingTitle, { color: theme.textPrimary }]}>Daily unblock ping</Text>
-                <TouchableOpacity onPress={openCustomTimePicker}>
-                  <Text style={[styles.settingSub, { color: theme.accent, fontWeight: '600' }]}>
-                    {reminder.enabled
-                      ? `${formatReminderTime(reminder.hour, reminder.minute)} • Choose time ▾`
-                      : `Off (${formatReminderTime(reminder.hour, reminder.minute)}) • Choose time ▾`}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-              <Switch
-                value={reminder.enabled}
-                onValueChange={handleToggleReminder}
-                trackColor={{ false: theme.border, true: theme.accentBorder }}
-                thumbColor={reminder.enabled ? theme.accent : theme.textMuted}
-              />
-            </View>
-
-            {showTimePicker && (
-              <View style={[styles.clockBox, { backgroundColor: theme.bg, borderColor: theme.border }]}>
-                <View style={styles.clockPresetRow}>
-                  {(['9:30', '14:00', '19:00'] as ReminderPreset[]).map((p) => {
-                    const info = REMINDER_PRESET_LABELS[p];
-                    return (
-                      <TouchableOpacity
-                        key={p}
-                        style={[styles.clockPresetChip, { backgroundColor: theme.surface, borderColor: theme.border }]}
-                        onPress={() => {
-                          setDraftAmPm(info.hour >= 12 ? 'PM' : 'AM');
-                          setDraftHour12(info.hour % 12 === 0 ? 12 : info.hour % 12);
-                          setDraftMinute(info.minute);
-                        }}
-                      >
-                        <Text style={[styles.clockPresetText, { color: theme.textSecondary }]}>{info.label}</Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-
-                <View style={styles.clockStepperRow}>
-                  {/* Hour */}
-                  <View style={styles.clockCol}>
-                    <TouchableOpacity
-                      style={[styles.clockStepBtn, { backgroundColor: theme.surface, borderColor: theme.border }]}
-                      onPress={() => setDraftHour12((h) => (h === 12 ? 1 : h + 1))}
-                    >
-                      <Ionicons name="chevron-up" size={16} color={theme.textPrimary} />
-                    </TouchableOpacity>
-                    <Text style={[styles.clockDigit, { color: theme.textPrimary }]}>
-                      {String(draftHour12).padStart(2, '0')}
+              <View style={[styles.settingRow, { borderColor: theme.border }]}>
+                <View style={styles.settingTextCol}>
+                  <Text style={[styles.settingTitle, { color: theme.textPrimary }]}>Daily unblock ping</Text>
+                  <TouchableOpacity onPress={() => setShowTimePicker((prev) => !prev)}>
+                    <Text style={[styles.settingSub, { color: theme.accent, fontWeight: '600' }]}>
+                      {reminder.enabled
+                        ? `${formatReminderTime(reminder.hour, reminder.minute)} • Choose time ${showTimePicker ? '▴' : '▾'}`
+                        : `Off (${formatReminderTime(reminder.hour, reminder.minute)}) • Choose time ${showTimePicker ? '▴' : '▾'}`}
                     </Text>
-                    <TouchableOpacity
-                      style={[styles.clockStepBtn, { backgroundColor: theme.surface, borderColor: theme.border }]}
-                      onPress={() => setDraftHour12((h) => (h === 1 ? 12 : h - 1))}
-                    >
-                      <Ionicons name="chevron-down" size={16} color={theme.textPrimary} />
-                    </TouchableOpacity>
-                  </View>
-
-                  <Text style={[styles.clockColon, { color: theme.textMuted }]}>:</Text>
-
-                  {/* Minute */}
-                  <View style={styles.clockCol}>
-                    <TouchableOpacity
-                      style={[styles.clockStepBtn, { backgroundColor: theme.surface, borderColor: theme.border }]}
-                      onPress={() => setDraftMinute((m) => (m + 1) % 60)}
-                    >
-                      <Ionicons name="chevron-up" size={16} color={theme.textPrimary} />
-                    </TouchableOpacity>
-                    <Text style={[styles.clockDigit, { color: theme.textPrimary }]}>
-                      {String(draftMinute).padStart(2, '0')}
-                    </Text>
-                    <TouchableOpacity
-                      style={[styles.clockStepBtn, { backgroundColor: theme.surface, borderColor: theme.border }]}
-                      onPress={() => setDraftMinute((m) => (m === 0 ? 59 : m - 1))}
-                    >
-                      <Ionicons name="chevron-down" size={16} color={theme.textPrimary} />
-                    </TouchableOpacity>
-                  </View>
-
-                  {/* AM / PM */}
-                  <TouchableOpacity
-                    style={[styles.amPmBtn, { backgroundColor: theme.accentSoft, borderColor: theme.accentBorder }]}
-                    onPress={() => setDraftAmPm((p) => (p === 'AM' ? 'PM' : 'AM'))}
-                  >
-                    <Text style={[styles.amPmText, { color: theme.accent }]}>{draftAmPm}</Text>
                   </TouchableOpacity>
                 </View>
-
-                <TouchableOpacity
-                  style={[styles.clockSaveBtn, { backgroundColor: theme.accent }]}
-                  onPress={handleSaveCustomTime}
-                >
-                  <Text style={[styles.clockSaveText, { color: theme.accentText }]}>
-                    Set daily ping for {String(draftHour12).padStart(2, '0')}:{String(draftMinute).padStart(2, '0')} {draftAmPm}
-                  </Text>
-                </TouchableOpacity>
+                <Switch
+                  value={reminder.enabled}
+                  onValueChange={handleToggleReminder}
+                  trackColor={{ false: theme.border, true: theme.accentBorder }}
+                  thumbColor={reminder.enabled ? theme.accent : theme.textMuted}
+                />
               </View>
-            )}
+
+              {showTimePicker && (
+                <RoundClockPicker
+                  initialHour24={reminder.hour}
+                  initialMinute={reminder.minute}
+                  onSave={handleSaveCustomTime}
+                />
+              )}
 
             <View style={[styles.settingRow, { borderColor: theme.border }]}>
               <View style={styles.settingTextCol}>
@@ -640,10 +553,14 @@ export default function HomeScreen() {
 
             <TouchableOpacity
               style={[styles.modalSaveBtn, { backgroundColor: theme.accent, flex: 0, marginTop: 14 }]}
-              onPress={() => setShowSettingsModal(false)}
+              onPress={() => {
+                setShowTimePicker(false);
+                setShowSettingsModal(false);
+              }}
             >
               <Text style={[styles.modalSaveBtnText, { color: theme.accentText }]}>Done</Text>
             </TouchableOpacity>
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -1086,79 +1003,6 @@ const styles = StyleSheet.create({
   },
   settingSub: {
     fontSize: 12,
-  },
-  clockBox: {
-    marginTop: 10,
-    marginBottom: 4,
-    padding: 12,
-    borderRadius: 14,
-    borderWidth: 1,
-  },
-  clockPresetRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 6,
-    marginBottom: 12,
-  },
-  clockPresetChip: {
-    flex: 1,
-    paddingVertical: 6,
-    borderRadius: 10,
-    borderWidth: 1,
-    alignItems: 'center',
-  },
-  clockPresetText: {
-    fontSize: 11.5,
-    fontWeight: '600',
-  },
-  clockStepperRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-    marginBottom: 12,
-  },
-  clockCol: {
-    alignItems: 'center',
-    gap: 4,
-  },
-  clockStepBtn: {
-    width: 44,
-    height: 30,
-    borderRadius: 8,
-    borderWidth: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  clockDigit: {
-    fontSize: 22,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
-  clockColon: {
-    fontSize: 22,
-    fontWeight: '700',
-  },
-  amPmBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    marginLeft: 4,
-  },
-  amPmText: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  clockSaveBtn: {
-    height: 40,
-    borderRadius: 11,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  clockSaveText: {
-    fontSize: 13,
-    fontWeight: '700',
   },
   tuneBtn: {
     marginTop: 14,
