@@ -128,3 +128,28 @@ export async function getWeeklyFrictionSummary(): Promise<WeeklyFrictionSummary>
   const events = await getFrictionEvents();
   return computeWeeklyFrictionSummary(events);
 }
+
+/**
+ * Returns up to `limit` unique recent task titles from local friction history
+ * so returning users get 1-tap chips for their real recurring tasks.
+ */
+export async function getRecentTaskPrompts(limit = 2): Promise<string[]> {
+  try {
+    const events = await getFrictionEvents();
+    const seen = new Set<string>();
+    const results: string[] = [];
+    for (const ev of events) {
+      const clean = (ev.taskTitle || '').trim();
+      if (!clean || clean.toLowerCase() === 'rescue session') continue;
+      const key = clean.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        results.push(clean);
+        if (results.length >= limit) break;
+      }
+    }
+    return results;
+  } catch {
+    return [];
+  }
+}

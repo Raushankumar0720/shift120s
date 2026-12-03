@@ -12,11 +12,18 @@ import {
   Modal,
   TextInput,
   Keyboard,
+  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import {
+  useAudioRecorder,
+  RecordingPresets,
+  requestRecordingPermissionsAsync,
+  setAudioModeAsync,
+} from 'expo-audio';
 import { useNavigation, useIsFocused, useRoute } from '@react-navigation/native';
 import { CalmHeroVisual } from '@/components/CalmHeroVisual';
 import { CrisisSupportModal } from '@/components/CrisisSupportModal';
@@ -31,7 +38,8 @@ import {
   setDailyReminder,
   setPinnedPanicNotification,
 } from '@/services/reminderService';
-import { MAX_STUCK_SLOTS, StuckTask } from '@/services/stuckQueueService';
+import { getRecentTaskPrompts, MAX_STUCK_SLOTS, StuckTask } from '@/services/stuckQueueService';
+import { transcribeVoicePrompt } from '@/services/gemini';
 import {
   ALL_FUNNEL_EVENTS,
   clearFunnelEvents,
@@ -105,6 +113,10 @@ export default function HomeScreen() {
 
   const [promptInput, setPromptInput] = useState('');
   const [inputHint, setInputHint] = useState<string | null>(null);
+  const [recentPrompts, setRecentPrompts] = useState<string[]>([]);
+  const [isRecordingVoice, setIsRecordingVoice] = useState(false);
+  const [isTranscribingVoice, setIsTranscribingVoice] = useState(false);
+  const recorder = useAudioRecorder(RecordingPresets.LOW_QUALITY);
   const [freezeLevel, setFreezeLevel] = useState<FreezeLevel>('stuck');
   const [showCrisisModal, setShowCrisisModal] = useState(false);
   const [isCrisisTriggered, setIsCrisisTriggered] = useState(false);
@@ -141,6 +153,7 @@ export default function HomeScreen() {
       hydrate();
       getReminderSettings().then(setReminder);
       getPinnedPanicEnabled().then(setPinnedEnabled);
+      getRecentTaskPrompts(2).then(setRecentPrompts);
 
       // Refresh Android Home-Screen Widget when app opens (no-op in Expo Go)
       try {
@@ -239,9 +252,78 @@ export default function HomeScreen() {
     }
   };
 
+  const handleToggleVoiceDump = async () => {
+    if (isTranscribingVoice) return;
+    if (isRecordingVoice) {
+      setIsRecordingVoice(false);
+      setIsTranscribingVoice(true);
+      try {
+        await recorder.stop();
+        const uri = recorder.uri;
+        await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
+        if (uri) {
+          const resp = await fetch(uri);
+          const blob = await resp.blob();
+          const base64: string = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onloadend = () => {
+              const res = typeof reader.result === 'string' ? reader.result : '';
+              resolve(res.includes(',') ? res.split(',')[1] : res);
+            };
+            reader.onerror = reject;
+            reader.readAsDataURL(blob);
+          });
+          const transcript = await transcribeVoicePrompt(base64, 'audio/mp4');
+          if (transcript) {
+            setInputHint(null);
+            setPromptInput(transcript);
+          } else {
+            setInputHint('Could not hear clearly — try typing or speaking again.');
+          }
+        }
+      } catch (err) {
+        console.warn('[HomeScreen] Voice dump stop error:', err);
+        setInputHint('Voice capture failed — please type your task.');
+      } finally {
+        setIsTranscribingVoice(false);
+      }
+      return;
+    }
+
+    try {
+      const perm = await requestRecordingPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert('Microphone Permission', 'Allow microphone access to speak what you are avoiding.');
+        return;
+      }
+      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      await recorder.prepareToRecordAsync();
+      recorder.record();
+      try {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      } catch {}
+      setInputHint('Listening… tap mic again when done.');
+      setIsRecordingVoice(true);
+    } catch (err) {
+      console.warn('[HomeScreen] Voice dump start error:', err);
+      setInputHint('Voice input unavailable here — type your task.');
+    }
+  };
+
   const primaryFriction = subState?.primaryFriction ?? 'deep_work';
   const workContext = subState?.workContext ?? 'hybrid';
-  const quickChips = getQuickChips(primaryFriction, workContext);
+  const defaultChips = getQuickChips(primaryFriction, workContext);
+  const recentChipItems = recentPrompts.map((p) => ({
+    label: p.length > 22 ? `${p.slice(0, 20)}…` : p,
+    icon: 'time-outline' as keyof typeof Ionicons.glyphMap,
+    prompt: p,
+  }));
+  const quickChips = [
+    ...recentChipItems,
+    ...defaultChips.filter(
+      (d) => !recentChipItems.some((r) => r.prompt.toLowerCase() === d.prompt.toLowerCase())
+    ),
+  ].slice(0, 4);
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.bg }]}>
@@ -336,27 +418,54 @@ export default function HomeScreen() {
             </TouchableOpacity>
           </View>
 
-          <TextInput
-            ref={inputRef}
-            style={[
-              styles.promptInput,
-              {
-                backgroundColor: theme.bg,
-                color: theme.textPrimary,
-                borderColor: inputHint ? theme.accent : theme.border,
-              },
-            ]}
-            placeholder="e.g. reply to email, open tax bill, start report..."
-            placeholderTextColor={theme.textMuted}
-            value={promptInput}
-            onChangeText={(txt) => {
-              setPromptInput(txt);
-              if (inputHint && txt.trim()) setInputHint(null);
-            }}
-            multiline
-            numberOfLines={2}
-            accessibilityLabel="What are you avoiding"
-          />
+          <View style={styles.inputBoxWrap}>
+            <TextInput
+              ref={inputRef}
+              style={[
+                styles.promptInput,
+                {
+                  backgroundColor: theme.bg,
+                  color: theme.textPrimary,
+                  borderColor: isRecordingVoice || inputHint ? theme.accent : theme.border,
+                },
+              ]}
+              placeholder="e.g. reply to email, open tax bill, start report..."
+              placeholderTextColor={theme.textMuted}
+              value={promptInput}
+              onChangeText={(txt) => {
+                setPromptInput(txt);
+                if (inputHint && txt.trim()) setInputHint(null);
+              }}
+              multiline
+              numberOfLines={2}
+              returnKeyType="go"
+              submitBehavior="submit"
+              onSubmitEditing={() => launchRescue(promptInput, 'anchor')}
+              accessibilityLabel="What are you avoiding"
+            />
+            <TouchableOpacity
+              style={[
+                styles.micBtn,
+                {
+                  backgroundColor: isRecordingVoice ? theme.accent : theme.surfaceSoft,
+                  borderColor: isRecordingVoice ? theme.accent : theme.border,
+                },
+              ]}
+              onPress={handleToggleVoiceDump}
+              disabled={isTranscribingVoice}
+              accessibilityLabel={isRecordingVoice ? 'Stop recording' : 'Speak what you are avoiding'}
+            >
+              {isTranscribingVoice ? (
+                <ActivityIndicator size="small" color={theme.accent} />
+              ) : (
+                <Ionicons
+                  name={isRecordingVoice ? 'stop' : 'mic-outline'}
+                  size={16}
+                  color={isRecordingVoice ? theme.accentText : theme.accent}
+                />
+              )}
+            </TouchableOpacity>
+          </View>
 
           {inputHint ? (
             <Text style={[styles.inlineHintText, { color: theme.accent }]}>{inputHint}</Text>
@@ -766,15 +875,31 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
   },
+  inputBoxWrap: {
+    position: 'relative',
+    width: '100%',
+    marginBottom: 12,
+  },
   promptInput: {
     borderRadius: 14,
     borderWidth: 1,
-    paddingHorizontal: 14,
+    paddingLeft: 14,
+    paddingRight: 48,
     paddingVertical: 12,
     fontSize: 15,
     minHeight: 68,
     textAlignVertical: 'top',
-    marginBottom: 12,
+  },
+  micBtn: {
+    position: 'absolute',
+    right: 10,
+    bottom: 10,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   inlineHintText: {
     fontSize: 12,

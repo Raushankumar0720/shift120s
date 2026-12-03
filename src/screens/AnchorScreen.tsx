@@ -497,59 +497,7 @@ export default function AnchorScreen() {
             </View>
           </View>
 
-          {proofUri ? (
-            <View style={[styles.proofPreviewBox, { backgroundColor: theme.surfaceSoft, borderColor: theme.border }]}>
-              <Image source={{ uri: proofUri }} style={styles.proofPreviewImg} />
-              <View style={styles.inlineIconRow}>
-                <Ionicons name="checkmark-circle-outline" size={16} color={theme.accent} />
-                <Text style={[styles.proofSavedText, { color: theme.accent }]}>Proof logged to your gallery</Text>
-              </View>
-            </View>
-          ) : (
-            <TouchableOpacity
-              style={[styles.snapProofBtn, { backgroundColor: theme.secondarySoft, borderColor: theme.secondaryBorder }]}
-              onPress={handleSnapProof}
-            >
-              <View style={styles.inlineIconRow}>
-                <Ionicons name="camera-outline" size={16} color={theme.secondaryAccent} />
-                <Text style={[styles.snapProofBtnText, { color: theme.secondaryAccent }]}>Snap 1-second proof photo</Text>
-              </View>
-            </TouchableOpacity>
-          )}
-
-          {/* Stay in Flow Gentle Sprint */}
-          <View style={[styles.flowPromptBox, { backgroundColor: theme.surfaceSoft, borderColor: theme.border }]}>
-            <Text style={[styles.flowPromptLabel, { color: theme.textMuted }]}>Keep the momentum going?</Text>
-            <View style={styles.flowButtonsRow}>
-              <TouchableOpacity
-                style={[styles.flowSprintBtn, { backgroundColor: theme.accentSoft, borderColor: theme.accentBorder }]}
-                onPress={() => {
-                  setFlowMinutes(10);
-                  setIsRescueDone(false);
-                  setShowAudio(true);
-                }}
-              >
-                <View style={styles.inlineIconRow}>
-                  <Ionicons name="water-outline" size={14} color={theme.accent} />
-                  <Text style={[styles.flowSprintBtnText, { color: theme.accent }]}>10m gentle flow</Text>
-                </View>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.flowSprintBtn, { backgroundColor: theme.accentSoft, borderColor: theme.accentBorder }]}
-                onPress={() => {
-                  setFlowMinutes(25);
-                  setIsRescueDone(false);
-                  setShowAudio(true);
-                }}
-              >
-                <View style={styles.inlineIconRow}>
-                  <Ionicons name="headset-outline" size={14} color={theme.accent} />
-                  <Text style={[styles.flowSprintBtnText, { color: theme.accent }]}>25m deep flow</Text>
-                </View>
-              </TouchableOpacity>
-            </View>
-          </View>
-
+          {/* Clean 2-Choice Completion Actions */}
           {taskId ? (
             <TouchableOpacity
               style={[styles.button, { backgroundColor: theme.accent }]}
@@ -564,7 +512,7 @@ export default function AnchorScreen() {
             >
               <View style={styles.inlineIconRow}>
                 <Ionicons name="checkmark-outline" size={16} color={theme.accentText} />
-                <Text style={[styles.buttonText, { color: theme.accentText }]}>Mark task finished (free slot)</Text>
+                <Text style={[styles.buttonText, { color: theme.accentText }]}>Mark task finished</Text>
               </View>
             </TouchableOpacity>
           ) : (
@@ -581,33 +529,47 @@ export default function AnchorScreen() {
               }}
             >
               <View style={styles.inlineIconRow}>
-                <Text style={[styles.buttonText, { color: theme.accentText }]}>Start another task</Text>
-                <Ionicons name="arrow-forward" size={16} color={theme.accentText} />
+                <Ionicons name="home-outline" size={16} color={theme.accentText} />
+                <Text style={[styles.buttonText, { color: theme.accentText }]}>Back to home</Text>
               </View>
             </TouchableOpacity>
           )}
 
-          <TouchableOpacity
-            style={[styles.secondaryDoneBtn, { backgroundColor: theme.surfaceSoft, borderColor: theme.border }]}
-            onPress={() => {
-              setPrompt('');
-              setStep(null);
-              setProofUri(null);
-              setIsRescueDone(false);
-              navigation.navigate('Home');
-            }}
-          >
-            <View style={styles.inlineIconRow}>
-              <Ionicons
-                name={taskId ? 'bookmark-outline' : 'home-outline'}
-                size={15}
-                color={theme.textSecondary}
-              />
-              <Text style={[styles.secondaryDoneBtnText, { color: theme.textSecondary }]}>
-                {taskId ? 'Keep in queue (save progress)' : 'Back to home'}
-              </Text>
-            </View>
-          </TouchableOpacity>
+          {taskId ? (
+            <TouchableOpacity
+              style={[styles.secondaryDoneBtn, { backgroundColor: theme.surfaceSoft, borderColor: theme.border }]}
+              onPress={() => {
+                setPrompt('');
+                setStep(null);
+                setProofUri(null);
+                setIsRescueDone(false);
+                navigation.navigate('Home');
+              }}
+            >
+              <View style={styles.inlineIconRow}>
+                <Ionicons name="bookmark-outline" size={15} color={theme.textSecondary} />
+                <Text style={[styles.secondaryDoneBtnText, { color: theme.textSecondary }]}>
+                  Keep in queue (save progress)
+                </Text>
+              </View>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity
+              style={[styles.secondaryDoneBtn, { backgroundColor: theme.surfaceSoft, borderColor: theme.border }]}
+              onPress={() => {
+                setFlowMinutes(10);
+                setIsRescueDone(false);
+                setShowAudio(true);
+              }}
+            >
+              <View style={styles.inlineIconRow}>
+                <Ionicons name="water-outline" size={15} color={theme.accent} />
+                <Text style={[styles.secondaryDoneBtnText, { color: theme.accent }]}>
+                  Keep focus sound going (10m)
+                </Text>
+              </View>
+            </TouchableOpacity>
+          )}
         </ScrollView>
       ) : showChecklist ? (
         <ScrollView contentContainerStyle={styles.scrollContent}>
