@@ -10,7 +10,6 @@ import {
   Alert,
   ActivityIndicator,
   ScrollView,
-  Image,
   Switch,
   AccessibilityInfo,
 } from 'react-native';
@@ -22,7 +21,6 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
-import * as ImagePicker from 'expo-image-picker';
 import * as Haptics from 'expo-haptics';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -33,7 +31,6 @@ import { CrisisSupportModal } from '@/components/CrisisSupportModal';
 import { generateAtomicStep, generateMicroChecklist } from '@/services/gemini';
 import { aiVoiceService } from '@/services/voiceService';
 import {
-  attachProofToLatestRescue,
   recordRescueCompleted,
   UserRescueStats,
 } from '@/services/statsService';
@@ -123,7 +120,6 @@ export default function AnchorScreen() {
   const [primaryFriction, setPrimaryFriction] = useState<PrimaryFriction>('deep_work');
   const [customNotes, setCustomNotes] = useState<string[]>([]);
   const [lockInMode, setLockInMode] = useState(false);
-  const [proofUri, setProofUri] = useState<string | null>(null);
   const [reduceMotion, setReduceMotion] = useState(false);
   const activeSessionRef = useRef(false);
   const completedSessionRef = useRef(false);
@@ -420,34 +416,10 @@ export default function AnchorScreen() {
     }
 
     setCompletedStats(updatedStats);
-    setProofUri(null);
     setShowAudio(false);
     setShowChecklist(false);
     setIsRescueDone(true);
   }, [step, entryMode, checklist, breathStyle, prompt, taskId]);
-
-  const handleSnapProof = async () => {
-    try {
-      const perm = await ImagePicker.requestCameraPermissionsAsync();
-      if (!perm.granted) {
-        Alert.alert('Camera Permission', 'Allow camera access to snap a quick proof photo of your progress.');
-        return;
-      }
-      const result = await ImagePicker.launchCameraAsync({
-        quality: 0.4,
-        allowsEditing: false,
-      });
-      if (!result.canceled && result.assets && result.assets[0]?.uri) {
-        const uri = result.assets[0].uri;
-        setProofUri(uri);
-        const updated = await attachProofToLatestRescue(uri);
-        setCompletedStats(updated);
-      }
-    } catch (e) {
-      console.warn('[AnchorScreen] Camera error:', e);
-      Alert.alert('Camera Unavailable', 'Could not open camera on this device.');
-    }
-  };
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.bg }]}>
@@ -505,7 +477,6 @@ export default function AnchorScreen() {
                 await resolveStuckTask(taskId);
                 setPrompt('');
                 setStep(null);
-                setProofUri(null);
                 setIsRescueDone(false);
                 navigation.navigate('Home');
               }}
@@ -521,7 +492,6 @@ export default function AnchorScreen() {
               onPress={() => {
                 setPrompt('');
                 setStep(null);
-                setProofUri(null);
                 setChainCount(0);
                 completedSessionRef.current = false;
                 setIsRescueDone(false);
@@ -541,7 +511,6 @@ export default function AnchorScreen() {
               onPress={() => {
                 setPrompt('');
                 setStep(null);
-                setProofUri(null);
                 setIsRescueDone(false);
                 navigation.navigate('Home');
               }}

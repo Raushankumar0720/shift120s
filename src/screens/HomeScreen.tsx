@@ -166,8 +166,12 @@ export default function HomeScreen() {
           }).catch(() => {});
         }
       } catch {}
+    } else if (isRecordingVoice) {
+      setIsRecordingVoice(false);
+      recorder.stop().catch(() => {});
+      setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
     }
-  }, [isFocused, hydrate]);
+  }, [isFocused, hydrate, isRecordingVoice, recorder]);
 
   const handleAddOffload = async () => {
     const res = await parkTask(offloadInput);
@@ -273,7 +277,9 @@ export default function HomeScreen() {
             reader.onerror = reject;
             reader.readAsDataURL(blob);
           });
-          const transcript = await transcribeVoicePrompt(base64, 'audio/mp4');
+          const resolvedMime =
+            blob.type && blob.type.startsWith('audio/') ? blob.type : 'audio/mp4';
+          const transcript = await transcribeVoicePrompt(base64, resolvedMime);
           if (transcript) {
             setInputHint(null);
             setPromptInput(transcript);

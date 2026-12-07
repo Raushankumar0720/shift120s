@@ -36,6 +36,61 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Headers': 'Content-Type',
 };
 
+const GEMINI_MODELS = [
+  'gemini-2.5-flash-lite',
+  'gemini-2.5-flash',
+  'gemini-3-flash-preview',
+  'gemini-flash-latest',
+];
+
+async function callGeminiWithFallback(
+  apiKey: string,
+  payload: unknown
+): Promise<{ res: Response | null; lastStatus: number }> {
+  let lastStatus = 502;
+  for (const model of GEMINI_MODELS) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    lastStatus = res.status;
+    if (res.ok) {
+      return { res, lastStatus };
+    }
+  }
+
+  if (lastStatus === 404) {
+    const listRes = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`
+    );
+    if (listRes.ok) {
+      const listData: any = await listRes.json();
+      const candidate = (listData?.models || []).find(
+        (m: any) =>
+          Array.isArray(m.supportedGenerationMethods) &&
+          m.supportedGenerationMethods.includes('generateContent') &&
+          /flash/i.test(m.name || '')
+      );
+      if (candidate?.name) {
+        const dynUrl = `https://generativelanguage.googleapis.com/v1beta/${candidate.name}:generateContent?key=${apiKey}`;
+        const dynRes = await fetch(dynUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        lastStatus = dynRes.status;
+        if (dynRes.ok) {
+          return { res: dynRes, lastStatus };
+        }
+      }
+    }
+  }
+
+  return { res: null, lastStatus };
+}
+
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -102,16 +157,12 @@ export default {
             thinkingConfig: { thinkingBudget: 0 },
           },
         };
-        const tRes = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${apiKey}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(transcribePayload),
-          }
+        const { res: tRes, lastStatus: tStatus } = await callGeminiWithFallback(
+          apiKey,
+          transcribePayload
         );
-        if (!tRes.ok) {
-          return jsonResponse({ error: `Transcription failed (${tRes.status})` }, 502);
+        if (!tRes) {
+          return jsonResponse({ error: `Transcription failed (${tStatus})` }, 502);
         }
         const tData: any = await tRes.json();
         const transcript = (tData?.candidates?.[0]?.content?.parts?.[0]?.text || '')
@@ -133,12 +184,6 @@ export default {
           ? `${basePrompt}\n${MILD_STEP_ADDENDUM}`
           : basePrompt;
 
-      const MODELS = [
-        'gemini-2.5-flash-lite',
-        'gemini-2.5-flash',
-        'gemini-3-flash-preview',
-        'gemini-flash-latest',
-      ];
       const payload = {
         system_instruction: {
           parts: [{ text: systemPrompt }],
@@ -155,49 +200,7 @@ export default {
         },
       };
 
-      let geminiRes: Response | null = null;
-      let lastStatus = 502;
-      for (const model of MODELS) {
-        const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
-        const res = await fetch(geminiUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-        lastStatus = res.status;
-        if (res.ok) {
-          geminiRes = res;
-          break;
-        }
-      }
-
-      // If static aliases all returned 404, query available models dynamically
-      if (!geminiRes && lastStatus === 404) {
-        const listRes = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`
-        );
-        if (listRes.ok) {
-          const listData: any = await listRes.json();
-          const candidate = (listData?.models || []).find(
-            (m: any) =>
-              Array.isArray(m.supportedGenerationMethods) &&
-              m.supportedGenerationMethods.includes('generateContent') &&
-              /flash/i.test(m.name || '')
-          );
-          if (candidate?.name) {
-            const dynUrl = `https://generativelanguage.googleapis.com/v1beta/${candidate.name}:generateContent?key=${apiKey}`;
-            const dynRes = await fetch(dynUrl, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(payload),
-            });
-            lastStatus = dynRes.status;
-            if (dynRes.ok) {
-              geminiRes = dynRes;
-            }
-          }
-        }
-      }
+      const { res: geminiRes, lastStatus } = await callGeminiWithFallback(apiKey, payload);
 
       if (!geminiRes) {
         return jsonResponse({ error: `Upstream AI request failed (${lastStatus})` }, 502);
